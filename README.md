@@ -1,56 +1,47 @@
-# Welcome to your Expo app 👋
+# Say It Well (`say-dot`)
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+Learn to say it clearly on the spot, with the **R.O.O.M.** method. Expo (SDK 58) app for iOS and Android.
 
-## Get started
+This MVP ships **all documented screens and flows** with **local persistence** and **on-device heuristic feedback**. No API keys required yet — Supabase, Deepgram, OpenAI, and RevenueCat are stubbed behind service interfaces.
 
-1. Install dependencies
-
-   ```bash
-   npm install
-   ```
-
-2. Start the app
-
-   ```bash
-   npx expo start
-   ```
-
-In the output, you'll find options to open the app in a
-
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
-
-You can start developing by editing the files inside the **src/app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
-
-## Get a fresh project
-
-When you're ready, run:
+## Run
 
 ```bash
-npm run reset-project
+npm install
+npx expo start
 ```
 
-This command will move the starter code to the **example** directory and create a blank **src/app** directory where you can start developing.
+Then open in Expo Go, a simulator, or the web target.
 
-### Other setup steps
+## How to try the full loop
 
-- To set up ESLint for linting, run `npx expo lint`, or follow our guide on ["Using ESLint and Prettier"](https://docs.expo.dev/guides/using-eslint/)
-- If you'd like to set up unit testing, follow our guide on ["Unit Testing with Jest"](https://docs.expo.dev/develop/unit-testing/)
-- Learn more about the TypeScript setup in this template in our guide on ["Using TypeScript"](https://docs.expo.dev/guides/typescript/)
+1. Complete the 12-step onboarding (pick goals → schedule → mock Apple/Google → start trial).
+2. On **Studio**, tap **Start challenge** (or use a sample answer on the Record screen).
+3. Read feedback → **Try take 2** → **Compare**.
+4. Explore **Prompts**, **Progress**, **Profile → Settings**.
 
-## Learn more
+### Reset / membership
 
-To learn more about developing your project with Expo, look at the following resources:
+- **Profile → Reset prototype** clears local data and restarts onboarding.
+- **Membership → Lapse membership (dev)** locks recording until you subscribe again (mock).
 
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
+Progress is stored on-device via AsyncStorage (`sayitwell.v1`).
 
-## Join the community
+## Project layout
 
-Join our community of developers creating universal apps.
+- `src/app/` — Expo Router screens (onboarding, tabs, practice loop, settings)
+- `src/components/` — UI kit, nav, R.O.O.M. visuals
+- `src/content/` — goals + 56 prompts
+- `src/lib/analyse.ts` — temporary heuristic scorer
+- `src/services/` — swappable auth / subscription / feedback
+- `src/store/` — Zustand + AsyncStorage
+- `.env.example` — future production keys
+- `FEATURES.md` — MVP checklist vs V2 deferrals
 
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+## Stack
+
+Expo Router · React Native · Zustand · AsyncStorage · expo-av · expo-notifications · Inter
+
+## Next (when you have keys)
+
+Wire `src/services/*` to Supabase Auth, RevenueCat, Deepgram STT, and OpenAI structured R.O.O.M. scoring. See Product Spec §11.
