@@ -32,20 +32,52 @@ npx supabase db push
 
 Or paste `supabase/migrations/20260331120000_init.sql` into the SQL Editor and run it.
 
-## 2. Google OAuth
+## 2. Google OAuth (native Android + browser fallback)
+
+The Android app uses **native Google Sign-In** (`@react-native-google-signin/google-signin`) and exchanges the Google **ID token** with Supabase via `signInWithIdToken`. Apple (and Google outside a native build) still use the browser OAuth flow (`signInWithOAuth`).
 
 ### Google Cloud Console
 
-1. Create an OAuth **Web** client.
-2. Authorized redirect URI (required):
+Create / verify these OAuth clients (do not recreate if they already exist):
 
-```text
-https://YOUR_PROJECT_REF.supabase.co/auth/v1/callback
-```
+1. **Web application** client (required)
+   - Authorized redirect URI:
 
-3. Copy Client ID + Client Secret into Supabase **Authentication → Providers → Google**.
+   ```text
+   https://YOUR_PROJECT_REF.supabase.co/auth/v1/callback
+   ```
+
+   - Put this Client ID in the app as `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID`.
+   - Put the same Client ID **and** Client Secret in Supabase **Authentication → Providers → Google**.
+
+2. **Android** client (required for native account picker)
+   - Package name: `com.sayitwell.app`
+   - SHA-1 certificate fingerprints (add every signing key you use):
+
+   | Build | Keystore | SHA-1 |
+   |-------|----------|-------|
+   | Local Expo/`android/app` debug | `android/app/debug.keystore` | `5E:8F:16:06:2E:A3:CD:2C:4A:0D:54:78:76:BA:A6:F3:8C:AB:F6:25` |
+   | Machine default debug | `~/.android/debug.keystore` | `FA:E2:F4:2B:0C:1A:8D:8A:2D:F4:A7:03:D6:AF:77:27:E9:59:43:69` |
+   | EAS / Play upload or app signing | Play Console → App integrity | *(add those SHA-1s too)* |
+
+3. **iOS** client (optional until you ship iOS Google Sign-In)
+   - Bundle ID: `com.sayitwell.app`
+   - Set `EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID` and/or `EXPO_PUBLIC_GOOGLE_IOS_URL_SCHEME`.
+
+Consent screen / scopes: keep `openid`, `.../auth/userinfo.email`, `.../auth/userinfo.profile`.
+
+### Supabase Google provider
+
+**Authentication → Providers → Google**:
+
+- Enable Google.
+- **Client IDs**: comma-separated list of **Web**, **Android**, and (if any) **iOS** client IDs. Web client first.
+- **Client Secret**: Web client secret only.
+- Enable **Skip nonce check** for native `@react-native-google-signin/google-signin` (Original module) ID-token sign-in.
 
 ### Supabase redirect allow-list
+
+Still required for browser OAuth / magic links / Stripe returns.
 
 **Authentication → URL Configuration → Redirect URLs** add:
 
@@ -61,7 +93,7 @@ Site URL can stay `saydot://` for native, or your marketing site for web.
 
 ### Apple (optional)
 
-Enable Apple provider in Supabase with your Services ID / key. The app uses the same OAuth browser flow as Google (`signInWithOAuth`).
+Enable Apple provider in Supabase with your Services ID / key. The app uses the browser OAuth flow (`signInWithOAuth`).
 
 ## 3. Stripe
 
@@ -161,7 +193,9 @@ Scheme: `saydot` (`app.json`)
 
 - [ ] `.env` loaded; Expo restarted
 - [ ] Migration applied
-- [ ] Google sign-in returns to app with session
+- [ ] Native Google Sign-In on Android opens the account picker and creates a Supabase session
+- [ ] Google user appears under Supabase **Authentication → Users**
+- [ ] Session survives app restart; Sign out then Google Sign-In again works
 - [ ] Profile row created for new user
 - [ ] Goals / schedule persist after reinstall (signed in)
 - [ ] Take saved appears in Progress after refresh

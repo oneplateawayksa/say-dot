@@ -1,8 +1,15 @@
 import * as Linking from 'expo-linking';
 import * as WebBrowser from 'expo-web-browser';
+import { Platform } from 'react-native';
 import type { Session, User } from '@supabase/supabase-js';
 
 import { AppError, fromSupabaseError } from '@/lib/errors';
+import {
+  configureGoogleSignIn,
+  isNativeGoogleSignInAvailable,
+  mapGoogleSignInError,
+  requireGoogleWebClientId,
+} from '@/lib/google-auth';
 import { getSupabase, isSupabaseConfigured } from '@/lib/supabase';
 
 WebBrowser.maybeCompleteAuthSession();
@@ -68,6 +75,42 @@ function tokensFromUrl(url: string): {
   return { access_token, refresh_token, error };
 }
 
+function mapAuthProviderError(error: { message?: string; code?: string } | null, fallback: string) {
+  const message = error?.message || fallback;
+  const code = error?.code || 'supabase_error';
+
+  if (/invalid.*credential|invalid.*token|jwt/i.test(message)) {
+    return new AppError(
+      'Google credentials were rejected. Confirm the Web and Android client IDs are listed in Supabase → Authentication → Google.',
+      'google_invalid_credentials',
+      error
+    );
+  }
+  if (/already.*(registered|exists)|identity.*linked|email.*exists/i.test(message)) {
+    return new AppError(
+      'An account with this email already exists. Sign in with the original provider, or use the same Google account.',
+      'auth_identity_conflict',
+      error
+    );
+  }
+  if (/session.*expired|refresh.*token|not authenticated/i.test(message)) {
+    return new AppError(
+      'Your session expired. Please sign in again.',
+      'session_expired',
+      error
+    );
+  }
+  if (/network|fetch|timeout/i.test(message)) {
+    return new AppError(
+      'Network error while contacting Supabase. Check your connection and try again.',
+      'supabase_network_error',
+      error
+    );
+  }
+
+  return new AppError(message, code, error);
+}
+
 async function createSessionFromUrl(url: string): Promise<Session | null> {
   const { access_token, refresh_token, error } = tokensFromUrl(url);
   if (error) throw new AppError(String(error), 'oauth_error');
@@ -79,7 +122,7 @@ async function createSessionFromUrl(url: string): Promise<Session | null> {
     refresh_token,
   });
   if (sessionError) {
-    throw fromSupabaseError(sessionError, 'Could not create session');
+    throw mapAuthProviderError(sessionError, 'Could not create session');
   }
   return data.session;
 }
@@ -102,7 +145,7 @@ async function signInWithOAuth(
     },
   });
   if (error) {
-    throw fromSupabaseError(error, `Could not start ${provider} sign-in`);
+    throw mapAuthProviderError(error, `Could not start ${provider} sign-in`);
   }
   if (!data.url) throw new AppError('No OAuth URL returned', 'oauth_missing_url');
 
@@ -111,6 +154,56 @@ async function signInWithOAuth(
     throw new AppError('Sign-in was cancelled', 'oauth_cancelled');
   }
   return createSessionFromUrl(result.url);
+}
+
+/**
+ * Native Google account picker → ID token → Supabase session.
+ * Preferred on Android (and iOS when a native build is available).
+ */
+async function signInWithNativeGoogle(): Promise<Session | null> {
+  if (!isNativeGoogleSignInAvailable()) {
+    throw new AppError(
+      'Native Google Sign-In requires a development build (not Expo Go).',
+      'google_requires_dev_build'
+    );
+  }
+
+  requireGoogleWebClientId();
+  await configureGoogleSignIn();
+
+  try {
+    const {
+      GoogleSignin,
+      isSuccessResponse,
+    } = await import('@react-native-google-signin/google-signin');
+
+    if (Platform.OS === 'android') {
+      await GoogleSignin.hasPlayServices({ showPlayServicesUpdateDialog: true });
+    }
+
+    const response = await GoogleSignin.signIn();
+    if (!isSuccessResponse(response)) {
+      throw new AppError('Sign-in was cancelled', 'oauth_cancelled');
+    }
+
+    const idToken = response.data.idToken;
+    if (!idToken) {
+      throw new AppError(
+        'Google did not return an ID token. EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID must be the Web application OAuth client ID.',
+        'google_missing_id_token'
+      );
+    }
+
+    const supabase = getSupabase();
+    const { data, error } = await supabase.auth.signInWithIdToken({
+      provider: 'google',
+      token: idToken,
+    });
+    if (error) throw mapAuthProviderError(error, 'Could not verify Google sign-in with Supabase');
+    return data.session;
+  } catch (err) {
+    throw mapGoogleSignInError(err);
+  }
 }
 
 async function signInWithEmail(email: string): Promise<Session | null> {
@@ -125,40 +218,71 @@ async function signInWithEmail(email: string): Promise<Session | null> {
     email: trimmed,
     options: { emailRedirectTo: redirectTo },
   });
-  if (error) throw fromSupabaseError(error, 'Could not send magic link');
+  if (error) throw mapAuthProviderError(error, 'Could not send magic link');
   return null;
+}
+
+async function updateProfileAfterSignIn(
+  provider: AuthProvider,
+  displayName?: string
+) {
+  const supabase = getSupabase();
+  const user = (await supabase.auth.getUser()).data.user;
+  if (!user) return user;
+
+  await supabase
+    .from('profiles')
+    .update({
+      ...(displayName?.trim() ? { display_name: displayName.trim() } : {}),
+      signin_provider: provider,
+    })
+    .eq('id', user.id);
+
+  return user;
+}
+
+async function clearNativeGoogleSession() {
+  if (!isNativeGoogleSignInAvailable()) return;
+  try {
+    const { GoogleSignin } = await import('@react-native-google-signin/google-signin');
+    if (GoogleSignin.hasPreviousSignIn()) {
+      await GoogleSignin.signOut();
+    }
+  } catch {
+    // Ignore native cleanup failures; Supabase sign-out is authoritative.
+  }
 }
 
 export const supabaseAuth: AuthService = {
   async signIn(provider, opts) {
     requireConfigured();
-    const supabase = getSupabase();
 
     if (provider === 'Email') {
       await signInWithEmail(opts?.email ?? '');
       return { ok: true, provider, session: null, user: null };
     }
 
-    const session = await signInWithOAuth(mapProvider(provider));
-    const user = session?.user ?? (await supabase.auth.getUser()).data.user;
+    let session: Session | null = null;
 
-    if (user) {
-      await supabase
-        .from('profiles')
-        .update({
-          ...(opts?.displayName?.trim()
-            ? { display_name: opts.displayName.trim() }
-            : {}),
-          signin_provider: provider,
-        })
-        .eq('id', user.id);
+    if (provider === 'Google' && isNativeGoogleSignInAvailable()) {
+      session = await signInWithNativeGoogle();
+    } else {
+      session = await signInWithOAuth(mapProvider(provider));
     }
 
-    return { ok: true, provider, session, user };
+    const user = await updateProfileAfterSignIn(provider, opts?.displayName);
+
+    return {
+      ok: true,
+      provider,
+      session,
+      user: session?.user ?? user ?? null,
+    };
   },
 
   async signOut() {
     requireConfigured();
+    await clearNativeGoogleSession();
     const { error } = await getSupabase().auth.signOut();
     if (error) throw fromSupabaseError(error, 'Could not sign out');
   },
@@ -166,7 +290,16 @@ export const supabaseAuth: AuthService = {
   async getSession() {
     if (!isSupabaseConfigured) return null;
     const { data, error } = await getSupabase().auth.getSession();
-    if (error) throw fromSupabaseError(error, 'Could not read session');
+    if (error) {
+      if (/session|refresh|expired/i.test(error.message || '')) {
+        throw new AppError(
+          'Your session expired. Please sign in again.',
+          'session_expired',
+          error
+        );
+      }
+      throw fromSupabaseError(error, 'Could not read session');
+    }
     return data.session;
   },
 
@@ -211,6 +344,7 @@ export const supabaseAuth: AuthService = {
       .eq('user_id', user.id);
     if (goalsErr) throw fromSupabaseError(goalsErr, 'Could not delete goals');
 
+    await clearNativeGoogleSession();
     await supabase.auth.signOut();
   },
 };
