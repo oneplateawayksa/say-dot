@@ -8,7 +8,9 @@ import { useToast } from '@/components/ui/Toast';
 import { H1, Sm } from '@/components/ui/Typography';
 import { Brand, Fonts, type ThemeColors } from '@/constants/theme';
 import { useThemeColors } from '@/hooks/use-theme';
+import { toUserMessage } from '@/lib/errors';
 import { subscriptionService } from '@/services/subscription';
+import { pullRemoteStateIntoStore } from '@/services/sync';
 import { useAppStore } from '@/store/app-store';
 
 export default function MembershipScreen() {
@@ -78,22 +80,40 @@ export default function MembershipScreen() {
                 : 'Subscribe for £7.99 a month'
             }
             onPress={async () => {
-              await subscriptionService.startTrialOrSubscribe(plan);
-              setOnboarded(true);
-              setMember(true);
-              toast('Welcome to Say It Well');
-              router.replace('/(tabs)/studio');
+              try {
+                await subscriptionService.startTrialOrSubscribe(plan);
+                await pullRemoteStateIntoStore();
+                setOnboarded(true);
+                setMember(true);
+                toast('Welcome to Say It Well');
+                router.replace('/(tabs)/studio');
+              } catch (err) {
+                toast(toUserMessage(err, 'Checkout failed'));
+              }
             }}
           />
           <Sm style={{ textAlign: 'center', fontSize: 11.5 }}>
-            Prototype preview: no payment is taken.
+            Secure Stripe checkout. Cancel anytime from Manage membership.
           </Sm>
           <Button
             title="Restore purchases"
             variant="ghost"
-            onPress={() =>
-              toast('Restore purchases (connects to the App Store in the real app)')
-            }
+            onPress={async () => {
+              try {
+                const result = await subscriptionService.restore();
+                await pullRemoteStateIntoStore();
+                if (result.active) {
+                  setOnboarded(true);
+                  setMember(true);
+                  toast('Membership restored');
+                  router.replace('/(tabs)/studio');
+                } else {
+                  toast('No active membership found');
+                }
+              } catch (err) {
+                toast(toUserMessage(err, 'Could not restore'));
+              }
+            }}
             style={{ alignSelf: 'center' }}
           />
         </>
@@ -103,17 +123,39 @@ export default function MembershipScreen() {
             Your membership is active.
           </Text>
           <Sm style={{ marginTop: 4 }}>
-            Manage or cancel it in your App Store settings.
+            Manage or cancel it in the Stripe billing portal.
           </Sm>
           <Button
-            title="Lapse membership (dev)"
-            variant="ghost"
-            onPress={() => {
-              setMember(false);
-              toast('Membership lapsed — recording locked.');
-              router.replace('/membership');
+            title="Manage membership"
+            variant="soft"
+            onPress={async () => {
+              try {
+                await subscriptionService.openBillingPortal();
+              } catch (err) {
+                toast(toUserMessage(err, 'Could not open billing portal'));
+              }
             }}
             style={{ marginTop: 12 }}
+          />
+          <Button
+            title="Refresh status"
+            variant="ghost"
+            onPress={async () => {
+              try {
+                const result = await subscriptionService.restore();
+                await pullRemoteStateIntoStore();
+                setMember(result.active);
+                toast(
+                  result.active
+                    ? 'Membership is active'
+                    : 'No active membership'
+                );
+                if (!result.active) router.replace('/membership');
+              } catch (err) {
+                toast(toUserMessage(err, 'Could not refresh membership'));
+              }
+            }}
+            style={{ marginTop: 4 }}
           />
         </Card>
       )}

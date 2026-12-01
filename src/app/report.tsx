@@ -54,8 +54,7 @@ export default function ReportScreen() {
           style={styles.textarea}
         />
         <Sm>
-          This build saves reports on this device. Team delivery is planned for
-          launch.
+          Reports are saved to your account so the team can review them.
         </Sm>
         <View style={{ flexDirection: 'row', gap: 12 }}>
           <Button title="Save report" onPress={save} style={{ width: 'auto', flex: 1 }} />
@@ -68,8 +67,7 @@ export default function ReportScreen() {
         </View>
         {reports.length ? (
           <Sm style={{ fontSize: 12.5 }}>
-            {reports.length} report{reports.length > 1 ? 's' : ''} saved on this
-            device.
+            {reports.length} report{reports.length > 1 ? 's' : ''} saved.
           </Sm>
         ) : null}
       </Card>

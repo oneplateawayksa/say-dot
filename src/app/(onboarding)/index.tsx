@@ -25,8 +25,11 @@ import { CATS, STEPS } from '@/constants/room';
 import { Colors, Fonts } from '@/constants/theme';
 import { GOAL_LIST, mainGoal } from '@/content/goals';
 import { dailyPrompt } from '@/lib/daily';
+import { toUserMessage } from '@/lib/errors';
+import { isSupabaseConfigured } from '@/lib/supabase';
 import { authService, type AuthProvider } from '@/services/auth';
 import { subscriptionService } from '@/services/subscription';
+import { pushOnboardingToRemote } from '@/services/sync';
 import { useAppStore } from '@/store/app-store';
 import type { DayName } from '@/types';
 
@@ -141,17 +144,36 @@ export default function OnboardingScreen() {
   const next = (n: number) => setStep(n);
 
   const finishMembership = async () => {
-    await subscriptionService.startTrialOrSubscribe(membershipPlan);
-    completeOnboarding();
-    toast('Welcome to Say It Well');
-    router.replace('/(tabs)/studio');
+    try {
+      await pushOnboardingToRemote();
+      await subscriptionService.startTrialOrSubscribe(membershipPlan);
+      const restored = await subscriptionService.restore();
+      if (!restored.active && isSupabaseConfigured) {
+        toast('Payment received — activating membership…');
+      }
+      completeOnboarding();
+      toast('Welcome to Say It Well');
+      router.replace('/(tabs)/studio');
+    } catch (err) {
+      toast(toUserMessage(err, 'Could not start membership'));
+    }
   };
 
   const continueAuth = async (provider: AuthProvider) => {
-    setName(nameDraft.trim());
-    setSetting('signin', provider);
-    await authService.signIn(provider);
-    next(12);
+    const displayName = nameDraft.trim();
+    if (!displayName) {
+      toast('Add your first name to save your plan.');
+      return;
+    }
+    try {
+      setName(displayName);
+      setSetting('signin', provider);
+      await authService.signIn(provider, { displayName });
+      await pushOnboardingToRemote();
+      next(12);
+    } catch (err) {
+      toast(toUserMessage(err, 'Sign-in failed'));
+    }
   };
 
   /* 1 · Welcome */
@@ -786,15 +808,24 @@ export default function OnboardingScreen() {
         {membershipPlan === 'year'
           ? 'Free for 3 days, then £69.99 a year. '
           : '£7.99 a month. '}
-        Cancel anytime in your App Store settings. Prototype preview: no payment
-        is taken.
+        Cancel anytime from Membership settings. Secure checkout via Stripe.
       </Sm>
       <Button
         title="Restore purchases"
         variant="ghost"
         onPress={async () => {
-          await subscriptionService.restore();
-          toast('Restore purchases (connects to the App Store in the real app)');
+          try {
+            const result = await subscriptionService.restore();
+            if (result.active) {
+              completeOnboarding();
+              toast('Membership restored');
+              router.replace('/(tabs)/studio');
+            } else {
+              toast('No active membership found for this account');
+            }
+          } catch (err) {
+            toast(toUserMessage(err, 'Could not restore membership'));
+          }
         }}
         style={{ alignSelf: 'center' }}
       />

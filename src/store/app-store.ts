@@ -12,6 +12,13 @@ import type {
   Take,
 } from '@/types';
 
+/** Lazy import avoids circular dependency with services/sync. */
+function remote(fn: (m: typeof import('@/services/sync')) => Promise<void> | void) {
+  void import('@/services/sync')
+    .then((m) => fn(m))
+    .catch((err) => console.warn('[sync]', err));
+}
+
 export function deviceTimezone(): string {
   try {
     return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
@@ -108,30 +115,63 @@ export const useAppStore = create<AppStore>()(
             ? s.goals.filter((x) => x !== g)
             : [...s.goals, g],
         })),
-      toggleDay: (d) =>
-        set((s) => ({
-          days: s.days.includes(d)
+      toggleDay: (d) => {
+        set((s) => {
+          const days = s.days.includes(d)
             ? s.days.filter((x) => x !== d)
-            : [...s.days, d],
-        })),
-      setTime: (t) => set({ time: t }),
-      setLen: (n) =>
-        set({ len: n, settings: { ...get().settings, commit: n as 5 | 10 | 15 } }),
-      setName: (n) => set({ name: n }),
+            : [...s.days, d];
+          remote((m) => m.syncPracticePlan({ days }));
+          return { days };
+        });
+      },
+      setTime: (t) => {
+        set({ time: t });
+        remote((m) => m.syncPracticePlan({ time: t }));
+      },
+      setLen: (n) => {
+        set({
+          len: n,
+          settings: { ...get().settings, commit: n as 5 | 10 | 15 },
+        });
+        remote((m) => m.syncPracticePlan({ len: n }));
+        remote((m) => m.syncSettingsPatch({ commit: n as 5 | 10 | 15 }));
+      },
+      setName: (n) => {
+        set({ name: n });
+        remote((m) => m.syncSettingsPatch({ name: n }));
+      },
       setMember: (v) => set({ member: v }),
       setOnboarded: (v) => set({ onboarded: v }),
       setMembershipPlan: (p) => set({ membershipPlan: p }),
-      completeOnboarding: () => set({ onboarded: true, member: true }),
-      bumpShuffle: () => set((s) => ({ shuffle: (s.shuffle || 0) + 1 })),
+      completeOnboarding: () => {
+        set({ onboarded: true, member: true });
+        remote((m) => m.completeOnboardingRemote());
+      },
+      bumpShuffle: () =>
+        set((s) => {
+          const shuffle = (s.shuffle || 0) + 1;
+          remote((m) => m.syncSettingsPatch({ shuffle }));
+          return { shuffle };
+        }),
       addTake: (t) =>
         set((s) => {
           const policy =
             (s.settings.autodel as AppSettings['autodel']) ?? SET_DEF.autodel;
+          remote((m) => m.syncTake(t));
           return { takes: applyAutoDelete([...s.takes, t], policy) };
         }),
-      clearTakes: () => set({ takes: [] }),
-      addOwnPrompt: (p) => set((s) => ({ ownPrompts: [...s.ownPrompts, p] })),
-      addReport: (r) => set((s) => ({ reports: [...s.reports, r] })),
+      clearTakes: () => {
+        set({ takes: [] });
+        remote((m) => m.syncClearTakes());
+      },
+      addOwnPrompt: (p) => {
+        set((s) => ({ ownPrompts: [...s.ownPrompts, p] }));
+        remote((m) => m.syncOwnPrompt(p));
+      },
+      addReport: (r) => {
+        set((s) => ({ reports: [...s.reports, r] }));
+        remote((m) => m.syncReport(r));
+      },
       setSetting: (k, v) =>
         set((s) => {
           const settings = { ...s.settings, [k]: v };
@@ -144,13 +184,22 @@ export const useAppStore = create<AppStore>()(
               v as AppSettings['autodel']
             );
           }
+          remote((m) =>
+            m.syncSettingsPatch({ [k]: v } as Partial<AppSettings>)
+          );
           return next;
         }),
       getSetting: (k) =>
         (get().settings[k] ??
           (k === 'timezone' ? deviceTimezone() : SET_DEF[k])) as AppSettings[typeof k],
-      resetAnnouncements: () => set({ tipsDismissed: false }),
-      dismissTips: () => set({ tipsDismissed: true }),
+      resetAnnouncements: () => {
+        set({ tipsDismissed: false });
+        remote((m) => m.syncSettingsPatch({ tipsDismissed: false }));
+      },
+      dismissTips: () => {
+        set({ tipsDismissed: true });
+        remote((m) => m.syncSettingsPatch({ tipsDismissed: true }));
+      },
       pruneTakes: () =>
         set((s) => ({
           takes: applyAutoDelete(

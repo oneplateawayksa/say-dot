@@ -16,6 +16,7 @@ import { StatusBar } from 'expo-status-bar';
 import { ToastProvider } from '@/components/ui/Toast';
 import { useThemeColors } from '@/hooks/use-theme';
 import { applyAppearance } from '@/lib/appearance';
+import { AuthProvider } from '@/providers/AuthProvider';
 import { useAppStore } from '@/store/app-store';
 
 SplashScreen.preventAutoHideAsync();
@@ -85,8 +86,10 @@ export default function RootLayout() {
   if (!loaded) return null;
 
   return (
-    <ToastProvider>
-      <RootNavigator />
-    </ToastProvider>
+    <AuthProvider>
+      <ToastProvider>
+        <RootNavigator />
+      </ToastProvider>
+    </AuthProvider>
   );
 }

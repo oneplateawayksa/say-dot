@@ -38,9 +38,22 @@ Mapped to Product Spec §5 / §13. Status: **done** for this local/mock build.
 | Quick tour | done |
 | Terms / Privacy | done |
 
+## Backend (Supabase)
+
+| Area | Status |
+|------|--------|
+| Schema + RLS + storage migrations | done |
+| Auth (Google/Apple OAuth, email OTP) | done (needs project keys) |
+| Profile / goals / plan / takes / reports sync | done |
+| Stripe Checkout + webhooks + portal | done (needs Stripe secrets) |
+| Deepgram STT / OpenAI scoring | deferred |
+| App Store IAP / RevenueCat | deferred (see docs/BACKEND.md) |
+
+Setup: `docs/BACKEND.md`
+
 ## Deferred (V2 / later)
 
-- Real Supabase auth, Deepgram STT, OpenAI R.O.O.M. scoring
-- RevenueCat / App Store IAP
+- Deepgram STT, OpenAI R.O.O.M. scoring
+- RevenueCat / App Store IAP (for store distribution)
 - Coach branded TTS, share clip, drills, weekly challenge
 - Live R.O.O.M. while recording, voice prosody, AI practice partner

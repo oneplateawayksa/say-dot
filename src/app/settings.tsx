@@ -22,8 +22,10 @@ import { Fonts, FontSize, type ThemeColors } from '@/constants/theme';
 import { useThemeColors } from '@/hooks/use-theme';
 import { applyAppearance } from '@/lib/appearance';
 import { setupPracticeReminders } from '@/lib/reminders';
+import { toUserMessage } from '@/lib/errors';
 import { authService } from '@/services/auth';
 import { subscriptionService } from '@/services/subscription';
+import { pullRemoteStateIntoStore } from '@/services/sync';
 import { deviceTimezone, useAppStore } from '@/store/app-store';
 import type { AppSettings } from '@/types';
 
@@ -182,12 +184,17 @@ export default function SettingsScreen() {
           last
           c={c}
           onPress={async () => {
-            const result = await subscriptionService.restore();
-            if (result.active) {
-              setMember(true);
-              toast('Purchases restored. Membership is active.');
-            } else {
-              toast('No active purchases found on this account.');
+            try {
+              const result = await subscriptionService.restore();
+              await pullRemoteStateIntoStore();
+              if (result.active) {
+                setMember(true);
+                toast('Purchases restored. Membership is active.');
+              } else {
+                toast('No active purchases found on this account.');
+              }
+            } catch (err) {
+              toast(toUserMessage(err, 'Could not restore purchases'));
             }
           }}
         />
@@ -347,10 +354,9 @@ export default function SettingsScreen() {
           icon="lock"
           c={c}
           right={<Text style={styles.val}>{getSetting('signin')} account</Text>}
-          onPress={async () => {
+          onPress={() => {
             const next = cycle('signin', ['Apple', 'Google', 'Email']);
-            await authService.signIn(next);
-            toast(`Sign-in method set to ${next}.`);
+            toast(`Preferred sign-in method set to ${next}.`);
           }}
         />
         <Row
@@ -400,7 +406,11 @@ export default function SettingsScreen() {
                 text: 'Sign out',
                 style: 'destructive',
                 onPress: async () => {
-                  await authService.signOut();
+                  try {
+                    await authService.signOut();
+                  } catch (err) {
+                    toast(toUserMessage(err, 'Could not sign out'));
+                  }
                   signOut();
                   router.replace('/(onboarding)');
                 },
@@ -422,9 +432,15 @@ export default function SettingsScreen() {
                 {
                   text: 'Delete',
                   style: 'destructive',
-                  onPress: () => {
-                    resetAll();
-                    router.replace('/(onboarding)');
+                  onPress: async () => {
+                    try {
+                      await authService.deleteAccount();
+                      resetAll();
+                      router.replace('/(onboarding)');
+                      toast('Account data deleted on this device.');
+                    } catch (err) {
+                      toast(toUserMessage(err, 'Could not delete account'));
+                    }
                   },
                 },
               ]
