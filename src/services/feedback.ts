@@ -5,7 +5,7 @@ export type FeedbackService = {
   analyseTake: (text: string, secs: number, prompt: Prompt) => AnalyseResult;
 };
 
-/** Heuristic stand-in until OpenAI + Deepgram keys are wired. */
+/** Heuristic stand-in until OpenAI R.O.O.M. scoring is wired. STT uses OpenAI. */
 export const heuristicFeedback: FeedbackService = {
   analyseTake: analyse,
 };

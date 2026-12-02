@@ -10,6 +10,11 @@ import {
 } from 'react';
 import type { Session, User } from '@supabase/supabase-js';
 
+import {
+  DEV_AUTH_BYPASS,
+  DEV_HARDCODED_SESSION,
+  DEV_HARDCODED_USER,
+} from '@/lib/dev-auth-bypass';
 import { isSupabaseConfigured, tryGetSupabase } from '@/lib/supabase';
 import { authService } from '@/services/auth';
 import { pullRemoteStateIntoStore } from '@/services/sync';
@@ -54,12 +59,27 @@ async function createSessionFromUrl(url: string) {
 }
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [ready, setReady] = useState(() => !isSupabaseConfigured);
-  const [session, setSession] = useState<Session | null>(null);
-  const [user, setUser] = useState<User | null>(null);
+  const [ready, setReady] = useState(
+    () => DEV_AUTH_BYPASS || !isSupabaseConfigured
+  );
+  const [session, setSession] = useState<Session | null>(() =>
+    DEV_AUTH_BYPASS ? DEV_HARDCODED_SESSION : null
+  );
+  const [user, setUser] = useState<User | null>(() =>
+    DEV_AUTH_BYPASS ? DEV_HARDCODED_USER : null
+  );
   const setHydrated = useAppStore((s) => s.setHydrated);
+  const setOnboarded = useAppStore((s) => s.setOnboarded);
+  const setMember = useAppStore((s) => s.setMember);
+  const setName = useAppStore((s) => s.setName);
+  const setEditingSchedule = useAppStore((s) => s.setEditingSchedule);
 
   const hydrateFromSession = useCallback(async (next: Session | null) => {
+    if (DEV_AUTH_BYPASS) {
+      setSession(DEV_HARDCODED_SESSION);
+      setUser(DEV_HARDCODED_USER);
+      return;
+    }
     setSession(next);
     setUser(next?.user ?? null);
     if (next?.user) {
@@ -72,6 +92,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const refresh = useCallback(async () => {
+    if (DEV_AUTH_BYPASS) {
+      setSession(DEV_HARDCODED_SESSION);
+      setUser(DEV_HARDCODED_USER);
+      setReady(true);
+      return;
+    }
     if (!isSupabaseConfigured) return;
     const next = await authService.getSession();
     await hydrateFromSession(next);
@@ -79,6 +105,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [hydrateFromSession]);
 
   useEffect(() => {
+    if (DEV_AUTH_BYPASS) {
+      setSession(DEV_HARDCODED_SESSION);
+      setUser(DEV_HARDCODED_USER);
+      setOnboarded(true);
+      setMember(true);
+      setEditingSchedule(false);
+      setName(
+        (DEV_HARDCODED_USER.user_metadata?.full_name as string) ||
+          (DEV_HARDCODED_USER.user_metadata?.name as string) ||
+          DEV_HARDCODED_USER.email ||
+          'Hasan Murtaza'
+      );
+      setReady(true);
+      setHydrated(true);
+      return;
+    }
+
     const supabase = tryGetSupabase();
     if (!supabase) return;
 
@@ -109,12 +152,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       sub.subscription.unsubscribe();
       linkSub.remove();
     };
-  }, [hydrateFromSession, setHydrated]);
+  }, [
+    hydrateFromSession,
+    setEditingSchedule,
+    setHydrated,
+    setMember,
+    setName,
+    setOnboarded,
+  ]);
 
   const value = useMemo(
     () => ({
       ready,
-      configured: isSupabaseConfigured,
+      // Treat bypass as "configured + signed in" so index skips onboarding auth gate
+      configured: DEV_AUTH_BYPASS || isSupabaseConfigured,
       session,
       user,
       refresh,

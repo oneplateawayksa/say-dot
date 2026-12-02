@@ -1,5 +1,5 @@
-import { isSupabaseConfigured } from '@/lib/supabase';
-import { authService } from '@/services/auth';
+import { AppError } from '@/lib/errors';
+import { getSupabase, isSupabaseConfigured } from '@/lib/supabase';
 import {
   fetchProfileBundle,
   markOnboarded,
@@ -19,16 +19,48 @@ import {
 import type { AppSettings, DayName, GoalName, Prompt, Report, Take } from '@/types';
 import { useAppStore } from '@/store/app-store';
 
-export async function pullRemoteStateIntoStore(): Promise<boolean> {
-  if (!isSupabaseConfigured) return false;
-  const user = await authService.getUser();
-  if (!user) return false;
+/** Prefer local session (valid JWT) over getUser() network round-trip. */
+async function requireSignedInUserId(): Promise<string> {
+  if (!isSupabaseConfigured) {
+    throw new AppError(
+      'Supabase is not configured. Add EXPO_PUBLIC_SUPABASE_URL and EXPO_PUBLIC_SUPABASE_ANON_KEY.',
+      'supabase_not_configured'
+    );
+  }
+  const {
+    data: { session },
+  } = await getSupabase().auth.getSession();
+  const userId = session?.user?.id;
+  if (!userId || !session.access_token) {
+    throw new AppError(
+      'Sign in to save feedback to your account.',
+      'auth_required'
+    );
+  }
+  return userId;
+}
 
-  const bundle = await fetchProfileBundle(user.id);
+async function optionalUserId(): Promise<string | null> {
+  if (!isSupabaseConfigured) return null;
+  try {
+    const {
+      data: { session },
+    } = await getSupabase().auth.getSession();
+    return session?.user?.id ?? null;
+  } catch {
+    return null;
+  }
+}
+
+export async function pullRemoteStateIntoStore(): Promise<boolean> {
+  const userId = await optionalUserId();
+  if (!userId) return false;
+
+  const bundle = await fetchProfileBundle(userId);
   const [takes, ownPrompts, reports] = await Promise.all([
-    listTakes(user.id, { limit: 200 }),
-    listOwnPrompts(user.id),
-    listReports(user.id),
+    listTakes(userId, { limit: 200 }),
+    listOwnPrompts(userId),
+    listReports(userId),
   ]);
 
   const store = useAppStore.getState();
@@ -62,13 +94,12 @@ export async function pullRemoteStateIntoStore(): Promise<boolean> {
 }
 
 export async function pushOnboardingToRemote(): Promise<void> {
-  if (!isSupabaseConfigured) return;
-  const user = await authService.getUser();
-  if (!user) return;
+  const userId = await optionalUserId();
+  if (!userId) return;
 
   const s = useAppStore.getState();
   await upsertOnboardingProfile({
-    userId: user.id,
+    userId,
     displayName: s.name,
     goals: s.goals as GoalName[],
     days: s.days as DayName[],
@@ -81,49 +112,39 @@ export async function pushOnboardingToRemote(): Promise<void> {
 }
 
 export async function completeOnboardingRemote(): Promise<void> {
-  if (!isSupabaseConfigured) return;
-  const user = await authService.getUser();
-  if (!user) return;
+  const userId = await optionalUserId();
+  if (!userId) return;
   await pushOnboardingToRemote();
-  await markOnboarded(user.id);
+  await markOnboarded(userId);
 }
 
 export async function syncTake(take: Take): Promise<void> {
-  if (!isSupabaseConfigured) return;
-  const user = await authService.getUser();
-  if (!user) return;
-  await saveTake(user.id, take);
+  const userId = await requireSignedInUserId();
+  await saveTake(userId, take);
 }
 
 export async function syncClearTakes(): Promise<void> {
-  if (!isSupabaseConfigured) return;
-  const user = await authService.getUser();
-  if (!user) return;
-  await deleteAllTakes(user.id);
+  const userId = await requireSignedInUserId();
+  await deleteAllTakes(userId);
 }
 
 export async function syncOwnPrompt(prompt: Prompt, audience?: string): Promise<void> {
-  if (!isSupabaseConfigured) return;
-  const user = await authService.getUser();
-  if (!user) return;
-  await saveOwnPrompt(user.id, prompt, audience);
+  const userId = await requireSignedInUserId();
+  await saveOwnPrompt(userId, prompt, audience);
 }
 
 export async function syncReport(report: Report): Promise<void> {
-  if (!isSupabaseConfigured) return;
-  const user = await authService.getUser();
-  if (!user) return;
-  await saveReport(user.id, report);
+  const userId = await requireSignedInUserId();
+  await saveReport(userId, report);
 }
 
 export async function syncSettingsPatch(
   patch: Partial<AppSettings> & { tipsDismissed?: boolean; shuffle?: number; name?: string }
 ): Promise<void> {
-  if (!isSupabaseConfigured) return;
-  const user = await authService.getUser();
-  if (!user) return;
+  const userId = await optionalUserId();
+  if (!userId) return;
 
-  await updateProfileSettings(user.id, {
+  await updateProfileSettings(userId, {
     ...(patch.name != null ? { display_name: patch.name } : {}),
     ...(patch.timezone != null ? { timezone: patch.timezone } : {}),
     ...(patch.appearance != null ? { appearance: patch.appearance } : {}),
@@ -141,8 +162,7 @@ export async function syncPracticePlan(patch: {
   time?: string;
   len?: number;
 }): Promise<void> {
-  if (!isSupabaseConfigured) return;
-  const user = await authService.getUser();
-  if (!user) return;
-  await updatePracticePlan(user.id, patch);
+  const userId = await optionalUserId();
+  if (!userId) return;
+  await updatePracticePlan(userId, patch);
 }

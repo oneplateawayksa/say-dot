@@ -207,6 +207,7 @@ Scheme: `saydot` (`app.json`)
 
 ## 9. Remaining / out of scope for this pass
 
-- Deepgram STT + OpenAI scoring still use on-device heuristics (`feedbackService`)
+- OpenAI STT + grammar: deploy `transcribe-audio` and set `OPENAI_API_KEY` as an Edge Function secret
+- OpenAI R.O.O.M. scoring still uses on-device heuristics (`feedbackService`)
 - Full auth.users hard-delete requires a privileged admin Edge Function
 - App Store IAP / RevenueCat not wired (Stripe Checkout used per product request). For iOS App Store distribution of digital subscriptions, Apple usually requires IAP — plan a RevenueCat path before store release.

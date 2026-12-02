@@ -9,11 +9,12 @@
     "@react-native-google-signin/google-signin": "^17.0.0",
     "@supabase/supabase-js": "^2.120.0",
     "expo": "~58.1.0",
+    "expo-audio": "~58.0.12",
     "expo-auth-session": "~58.0.20",
-    "expo-av": "^16.0.8",
     "expo-constants": "~58.0.16",
     "expo-crypto": "~58.0.9",
     "expo-device": "~58.0.5",
+    "expo-file-system": "~58.0.15",
     "expo-font": "~58.0.12",
     "expo-glass-effect": "~58.0.6",
     "expo-image": "~58.0.19",
@@ -56,7 +57,7 @@
     "lint": "expo lint",
     "typecheck": "tsc --noEmit",
     "supabase:push": "npx supabase db push",
-    "supabase:functions": "npx supabase functions deploy create-checkout-session && npx supabase functions deploy create-portal-session && npx supabase functions deploy stripe-webhook --no-verify-jwt"
+    "supabase:functions": "npx supabase functions deploy create-checkout-session && npx supabase functions deploy create-portal-session && npx supabase functions deploy stripe-webhook --no-verify-jwt && npx supabase functions deploy transcribe-audio"
   },
   "private": true
 }

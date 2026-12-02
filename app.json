@@ -44,9 +44,10 @@
       ],
       "expo-font",
       [
-        "expo-av",
+        "expo-audio",
         {
-          "microphonePermission": "Allow Say It Well to record your practice answers."
+          "microphonePermission": "Allow Say It Well to record your practice answers.",
+          "recordAudioAndroid": true
         }
       ],
       "expo-secure-store"

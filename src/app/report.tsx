@@ -9,6 +9,7 @@ import { useToast } from '@/components/ui/Toast';
 import { H1, Sm } from '@/components/ui/Typography';
 import { Brand, Fonts, type ThemeColors } from '@/constants/theme';
 import { useThemeColors } from '@/hooks/use-theme';
+import { toUserMessage } from '@/lib/errors';
 import { useAppStore } from '@/store/app-store';
 
 export default function ReportScreen() {
@@ -19,15 +20,24 @@ export default function ReportScreen() {
   const reports = useAppStore((s) => s.reports);
   const [type, setType] = useState<'Feedback' | 'Report a bug'>('Feedback');
   const [msg, setMsg] = useState('');
+  const [saving, setSaving] = useState(false);
 
-  function save() {
+  async function save() {
     if (!msg.trim()) {
       toast('Add a short message first.');
       return;
     }
-    addReport({ type, msg: msg.trim(), at: new Date().toISOString() });
-    toast('Thanks. Your report has been saved.');
-    router.back();
+    if (saving) return;
+    setSaving(true);
+    try {
+      await addReport({ type, msg: msg.trim(), at: new Date().toISOString() });
+      toast('Thanks. Your feedback was saved to your account.');
+      router.back();
+    } catch (err) {
+      toast(toUserMessage(err, 'Could not save feedback. Sign in and try again.'));
+    } finally {
+      setSaving(false);
+    }
   }
 
   return (
@@ -57,12 +67,18 @@ export default function ReportScreen() {
           Reports are saved to your account so the team can review them.
         </Sm>
         <View style={{ flexDirection: 'row', gap: 12 }}>
-          <Button title="Save report" onPress={save} style={{ width: 'auto', flex: 1 }} />
+          <Button
+            title={saving ? 'Saving…' : 'Save report'}
+            onPress={() => void save()}
+            disabled={saving}
+            style={{ width: 'auto', flex: 1 }}
+          />
           <Button
             title="Cancel"
             variant="soft"
             onPress={() => router.back()}
             style={{ flex: 1 }}
+            disabled={saving}
           />
         </View>
         {reports.length ? (

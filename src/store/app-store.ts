@@ -2,6 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 
+import { DEV_AUTH_BYPASS } from '@/lib/dev-auth-bypass';
 import type {
   AppSettings,
   DayName,
@@ -17,6 +18,13 @@ function remote(fn: (m: typeof import('@/services/sync')) => Promise<void> | voi
   void import('@/services/sync')
     .then((m) => fn(m))
     .catch((err) => console.warn('[sync]', err));
+}
+
+async function remoteAwait(
+  fn: (m: typeof import('@/services/sync')) => Promise<void>
+) {
+  const m = await import('@/services/sync');
+  await fn(m);
 }
 
 export function deviceTimezone(): string {
@@ -68,10 +76,10 @@ type AppStore = PersistedState & {
   setMembershipPlan: (p: 'year' | 'month') => void;
   completeOnboarding: () => void;
   bumpShuffle: () => void;
-  addTake: (t: Take) => void;
+  addTake: (t: Take) => Promise<void>;
   clearTakes: () => void;
   addOwnPrompt: (p: Prompt) => void;
-  addReport: (r: Report) => void;
+  addReport: (r: Report) => Promise<void>;
   setSetting: <K extends keyof AppSettings>(k: K, v: AppSettings[K]) => void;
   getSetting: <K extends keyof AppSettings>(k: K) => AppSettings[K];
   resetAnnouncements: () => void;
@@ -82,17 +90,17 @@ type AppStore = PersistedState & {
 };
 
 const defaults: PersistedState = {
-  onboarded: false,
-  step: 1,
-  goals: [],
+  onboarded: DEV_AUTH_BYPASS,
+  step: DEV_AUTH_BYPASS ? 12 : 1,
+  goals: DEV_AUTH_BYPASS ? ['Job interviews'] : [],
   days: ['Mon', 'Wed', 'Fri'],
   time: '08:30',
   len: 5,
-  member: false,
-  name: '',
+  member: DEV_AUTH_BYPASS,
+  name: DEV_AUTH_BYPASS ? 'Hasan Murtaza' : '',
   takes: [],
   coach: true,
-  settings: {},
+  settings: DEV_AUTH_BYPASS ? { signin: 'Google' } : {},
   ownPrompts: [],
   reports: [],
   shuffle: 0,
@@ -153,13 +161,14 @@ export const useAppStore = create<AppStore>()(
           remote((m) => m.syncSettingsPatch({ shuffle }));
           return { shuffle };
         }),
-      addTake: (t) =>
+      addTake: async (t) => {
         set((s) => {
           const policy =
             (s.settings.autodel as AppSettings['autodel']) ?? SET_DEF.autodel;
-          remote((m) => m.syncTake(t));
           return { takes: applyAutoDelete([...s.takes, t], policy) };
-        }),
+        });
+        await remoteAwait((m) => m.syncTake(t));
+      },
       clearTakes: () => {
         set({ takes: [] });
         remote((m) => m.syncClearTakes());
@@ -168,9 +177,9 @@ export const useAppStore = create<AppStore>()(
         set((s) => ({ ownPrompts: [...s.ownPrompts, p] }));
         remote((m) => m.syncOwnPrompt(p));
       },
-      addReport: (r) => {
+      addReport: async (r) => {
         set((s) => ({ reports: [...s.reports, r] }));
-        remote((m) => m.syncReport(r));
+        await remoteAwait((m) => m.syncReport(r));
       },
       setSetting: (k, v) =>
         set((s) => {
@@ -214,8 +223,13 @@ export const useAppStore = create<AppStore>()(
       name: 'sayitwell.v4',
       storage: createJSONStorage(() => AsyncStorage),
       onRehydrateStorage: () => (state) => {
-        // Fresh installs / new storage key always start onboarding at step 1
-        if (state && !state.onboarded && !state.editingSchedule) {
+        if (DEV_AUTH_BYPASS && state) {
+          state.setOnboarded(true);
+          state.setMember(true);
+          state.setEditingSchedule(false);
+          if (!state.name) state.setName('Hasan Murtaza');
+        } else if (state && !state.onboarded && !state.editingSchedule) {
+          // Fresh installs / new storage key always start onboarding at step 1
           const s = Number(state.step);
           if (!s || s < 1 || s > 12) state.setStep(1);
         }

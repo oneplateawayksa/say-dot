@@ -1,3 +1,4 @@
+import { RecordingPresets, useAudioRecorder } from 'expo-audio';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -20,14 +21,29 @@ import { useThemeColors } from '@/hooks/use-theme';
 import { getPrompt } from '@/content/prompts';
 import { SAMPLES } from '@/lib/analyse';
 import { fmtTime, todayISO } from '@/lib/daily';
+import { toUserMessage } from '@/lib/errors';
+import {
+  cancelMicRecording,
+  startMicRecording,
+  stopMicRecording,
+} from '@/lib/recording';
 import { feedbackService } from '@/services/feedback';
+import { transcriptionService } from '@/services/transcription';
 import { useAppStore } from '@/store/app-store';
-import type { Take } from '@/types';
+import type { Prompt, Take } from '@/types';
+
+type FinishTakeFn = (
+  text: string,
+  duration: number,
+  sample?: boolean,
+  audioUri?: string | null
+) => void;
 
 export default function RecordScreen() {
   const c = useThemeColors();
   const styles = makeStyles(c);
   const { toast } = useToast();
+  const audioRecorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
   const params = useLocalSearchParams<{
     pid: string;
     take?: string;
@@ -54,6 +70,7 @@ export default function RecordScreen() {
   }, [params.notes]);
 
   const [recording, setRecording] = useState(false);
+  const [processing, setProcessing] = useState(false);
   const [secs, setSecs] = useState(0);
   const [liveText, setLiveText] = useState('');
   const [showFallback, setShowFallback] = useState(false);
@@ -62,22 +79,23 @@ export default function RecordScreen() {
   const startedAt = useRef<number | null>(null);
   const tickRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const recordingRef = useRef(false);
+  const processingRef = useRef(false);
   const liveTextRef = useRef('');
+  const promptRef = useRef<Prompt | null>(null);
+  const finishTakeRef = useRef<FinishTakeFn>(() => {});
+  const maxSecsRef = useRef(45);
+
+  useEffect(() => {
+    promptRef.current = p ?? null;
+    maxSecsRef.current = (p?.s ?? 45) + 15;
+  }, [p]);
 
   useEffect(() => {
     return () => {
       if (tickRef.current) clearInterval(tickRef.current);
+      void cancelMicRecording(audioRecorder);
     };
-  }, []);
-
-  if (!p) {
-    return (
-      <Screen>
-        <Text style={styles.prompt}>Prompt not found</Text>
-        <Button title="Back" onPress={() => router.replace('/(tabs)/studio')} />
-      </Screen>
-    );
-  }
+  }, [audioRecorder]);
 
   const stopTick = () => {
     if (tickRef.current) {
@@ -86,17 +104,24 @@ export default function RecordScreen() {
     }
   };
 
-  const finishTake = (text: string, duration: number, sample = false) => {
+  const finishTake: FinishTakeFn = (
+    text,
+    duration,
+    sample = false,
+    audioUri = null
+  ) => {
+    const prompt = promptRef.current;
+    if (!prompt) return;
     const trimmed = (text || '').trim();
     if (!trimmed) {
       toast('Add a few words first.');
       return;
     }
-    const a = feedbackService.analyseTake(trimmed, duration, p);
+    const a = feedbackService.analyseTake(trimmed, duration, prompt);
     const id = `t${Date.now()}`;
     const take: Take = {
       id,
-      pid: p.id,
+      pid: prompt.id,
       take: takeNum,
       date: todayISO(),
       ts: Date.now(),
@@ -112,20 +137,72 @@ export default function RecordScreen() {
       baseline,
       sample,
       notes: [...notes],
-      audioUri: null,
+      audioUri,
     };
-    addTake(take);
-    if (baseline) {
-      setStep(8);
-      toast('Saved as your day-1 recording');
-      router.replace('/(onboarding)');
-      return;
+    void (async () => {
+      try {
+        await addTake(take);
+      } catch (err) {
+        toast(
+          toUserMessage(
+            err,
+            'Saved on this device, but not to your account. Sign in to sync.'
+          )
+        );
+      }
+      if (baseline) {
+        setStep(8);
+        toast('Saved as your day-1 recording');
+        router.replace('/(onboarding)');
+        return;
+      }
+      router.replace({ pathname: '/feedback', params: { id } });
+    })();
+  };
+
+  useEffect(() => {
+    finishTakeRef.current = finishTake;
+  });
+
+  const processRecording = async (elapsed: number) => {
+    processingRef.current = true;
+    setProcessing(true);
+    setStatus('Transcribing with OpenAI…');
+    try {
+      const audioUri = await stopMicRecording(audioRecorder);
+      if (!audioUri) {
+        const typedFallback = liveTextRef.current.trim();
+        if (typedFallback) {
+          finishTakeRef.current(typedFallback, elapsed, false, null);
+          return;
+        }
+        setShowFallback(true);
+        setStatus('Stopped');
+        return;
+      }
+
+      const result = await transcriptionService.transcribeAudio(audioUri);
+      liveTextRef.current = result.text;
+      setLiveText(result.text);
+      setStatus('Done');
+      finishTakeRef.current(result.text, elapsed, false, audioUri);
+    } catch (err) {
+      setStatus('Stopped');
+      toast(toUserMessage(err, 'We couldn’t transcribe that take.'));
+      const typedFallback = liveTextRef.current.trim();
+      if (typedFallback) {
+        finishTakeRef.current(typedFallback, elapsed, false, null);
+        return;
+      }
+      setShowFallback(true);
+    } finally {
+      processingRef.current = false;
+      setProcessing(false);
     }
-    router.replace({ pathname: '/feedback', params: { id } });
   };
 
   const stopRec = () => {
-    if (!recordingRef.current) return;
+    if (!recordingRef.current || processingRef.current) return;
     recordingRef.current = false;
     setRecording(false);
     stopTick();
@@ -134,29 +211,34 @@ export default function RecordScreen() {
       Math.round((Date.now() - (startedAt.current || Date.now())) / 1000)
     );
     setSecs(elapsed);
-    setStatus('Stopped');
 
     if (elapsed < 5) {
+      void cancelMicRecording(audioRecorder);
       toast('That was a bit short. Try again for at least 5 seconds.');
       liveTextRef.current = '';
       setLiveText('');
       setSecs(0);
+      setStatus('Tap to start');
       return;
     }
 
-    const text = liveTextRef.current.trim();
-    if (!text) {
-      setShowFallback(true);
-      return;
-    }
-    finishTake(text, elapsed);
+    void processRecording(elapsed);
   };
 
-  const startRec = () => {
+  const startRec = async () => {
+    if (processingRef.current) return;
     setShowFallback(false);
     setTyped('');
     liveTextRef.current = '';
     setLiveText('');
+    setStatus('Starting mic…');
+    try {
+      await startMicRecording(audioRecorder);
+    } catch (err) {
+      toast(toUserMessage(err, 'Could not start recording.'));
+      setStatus('Tap to start');
+      return;
+    }
     recordingRef.current = true;
     setRecording(true);
     setStatus('Recording… tap to stop');
@@ -166,21 +248,31 @@ export default function RecordScreen() {
     tickRef.current = setInterval(() => {
       const s = Math.round((Date.now() - (startedAt.current || Date.now())) / 1000);
       setSecs(s);
-      if (s >= p.s + 15) stopRec();
+      if (s >= maxSecsRef.current) stopRec();
     }, 250);
   };
 
   const toggleRec = () => {
+    if (processingRef.current) return;
     if (recordingRef.current) stopRec();
-    else startRec();
+    else void startRec();
   };
 
   const useSample = () => {
     stopTick();
     setRecording(false);
     const sample = SAMPLES[takeNum > 1 ? 2 : 1];
-    finishTake(sample, Math.round(p.s * 0.85), true);
+    finishTake(sample, Math.round((p?.s ?? 45) * 0.85), true);
   };
+
+  if (!p) {
+    return (
+      <Screen>
+        <Text style={styles.prompt}>Prompt not found</Text>
+        <Button title="Back" onPress={() => router.replace('/(tabs)/studio')} />
+      </Screen>
+    );
+  }
 
   return (
     <Screen>
@@ -214,7 +306,12 @@ export default function RecordScreen() {
         <Pressable
           accessibilityLabel={recording ? 'Stop recording' : 'Start recording'}
           onPress={toggleRec}
-          style={[styles.recBtn, recording && styles.recPulse]}
+          disabled={processing}
+          style={[
+            styles.recBtn,
+            recording && styles.recPulse,
+            processing && { opacity: 0.6 },
+          ]}
         >
           {recording ? (
             <View style={styles.stopSquare} />
@@ -226,11 +323,14 @@ export default function RecordScreen() {
       </View>
 
       <Card>
-        <K style={{ marginBottom: 8 }}>Live transcript</K>
+        <K style={{ marginBottom: 8 }}>Transcript</K>
         <Text style={[styles.live, liveText ? { color: c.text } : null]}>
-          {liveText || 'Your words appear here as you speak.'}
+          {liveText ||
+            (processing
+              ? 'Turning your recording into text…'
+              : 'Your words appear here after you stop.')}
         </Text>
-        {!recording ? (
+        {!recording && !processing ? (
           <TextInput
             value={liveText}
             onChangeText={(v) => {
