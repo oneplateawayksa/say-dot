@@ -2,7 +2,6 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 
-import { DEV_AUTH_BYPASS } from '@/lib/dev-auth-bypass';
 import type {
   AppSettings,
   DayName,
@@ -90,17 +89,17 @@ type AppStore = PersistedState & {
 };
 
 const defaults: PersistedState = {
-  onboarded: DEV_AUTH_BYPASS,
-  step: DEV_AUTH_BYPASS ? 12 : 1,
-  goals: DEV_AUTH_BYPASS ? ['Job interviews'] : [],
+  onboarded: false,
+  step: 1,
+  goals: [],
   days: ['Mon', 'Wed', 'Fri'],
   time: '08:30',
   len: 5,
-  member: DEV_AUTH_BYPASS,
-  name: DEV_AUTH_BYPASS ? 'Hasan Murtaza' : '',
+  member: false,
+  name: '',
   takes: [],
   coach: true,
-  settings: DEV_AUTH_BYPASS ? { signin: 'Google' } : {},
+  settings: {},
   ownPrompts: [],
   reports: [],
   shuffle: 0,
@@ -223,12 +222,7 @@ export const useAppStore = create<AppStore>()(
       name: 'sayitwell.v4',
       storage: createJSONStorage(() => AsyncStorage),
       onRehydrateStorage: () => (state) => {
-        if (DEV_AUTH_BYPASS && state) {
-          state.setOnboarded(true);
-          state.setMember(true);
-          state.setEditingSchedule(false);
-          if (!state.name) state.setName('Hasan Murtaza');
-        } else if (state && !state.onboarded && !state.editingSchedule) {
+        if (state && !state.onboarded && !state.editingSchedule) {
           // Fresh installs / new storage key always start onboarding at step 1
           const s = Number(state.step);
           if (!s || s < 1 || s > 12) state.setStep(1);

@@ -16,6 +16,7 @@ import { ScoreRing } from '@/components/room/ScoreRing';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { Chip } from '@/components/ui/Chip';
+import { EmailAuthModal } from '@/components/ui/EmailAuthModal';
 import { Icon } from '@/components/ui/Icon';
 import { Ripple } from '@/components/ui/Ripple';
 import { Screen } from '@/components/ui/Screen';
@@ -127,6 +128,8 @@ export default function OnboardingScreen() {
 
   const onboarded = useAppStore((s) => s.onboarded);
   const [nameDraft, setNameDraft] = useState(name);
+  const [authModalOpen, setAuthModalOpen] = useState(false);
+  const [authLoading, setAuthLoading] = useState(false);
   const g = mainGoal(goals);
   const firstPrompt = dailyPrompt(goals, takes, shuffle, ownPrompts);
 
@@ -159,6 +162,17 @@ export default function OnboardingScreen() {
     }
   };
 
+  const finishAfterAuth = async (
+    provider: AuthProvider,
+    displayName: string
+  ) => {
+    setName(displayName);
+    setSetting('signin', provider);
+    await pushOnboardingToRemote();
+    setAuthModalOpen(false);
+    next(12);
+  };
+
   const continueAuth = async (provider: AuthProvider) => {
     const displayName = nameDraft.trim();
     if (!displayName) {
@@ -166,13 +180,49 @@ export default function OnboardingScreen() {
       return;
     }
     try {
-      setName(displayName);
-      setSetting('signin', provider);
       await authService.signIn(provider, { displayName });
-      await pushOnboardingToRemote();
-      next(12);
+      await finishAfterAuth(provider, displayName);
     } catch (err) {
       toast(toUserMessage(err, 'Sign-in failed'));
+    }
+  };
+
+  const continueEmailLogin = async (email: string, password: string) => {
+    const displayName = nameDraft.trim();
+    if (!displayName) {
+      toast('Add your first name to save your plan.');
+      return;
+    }
+    setAuthLoading(true);
+    try {
+      await authService.signInWithPassword(email, password);
+      await finishAfterAuth('Email', displayName);
+    } catch (err) {
+      toast(toUserMessage(err, 'Sign-in failed'));
+    } finally {
+      setAuthLoading(false);
+    }
+  };
+
+  const continueEmailSignUp = async (
+    email: string,
+    password: string,
+    formName: string
+  ) => {
+    const displayName = formName.trim() || nameDraft.trim();
+    if (!displayName) {
+      toast('Add your first name to save your plan.');
+      return;
+    }
+    setAuthLoading(true);
+    try {
+      await authService.signUpWithPassword(email, password, { displayName });
+      setNameDraft(displayName);
+      await finishAfterAuth('Email', displayName);
+    } catch (err) {
+      toast(toUserMessage(err, 'Could not create account'));
+    } finally {
+      setAuthLoading(false);
     }
   };
 
@@ -743,7 +793,26 @@ export default function OnboardingScreen() {
           variant="out"
           onPress={() => continueAuth('Google')}
         />
+        <Pressable
+          onPress={() => setAuthModalOpen(true)}
+          style={styles.loginLinkRow}
+        >
+          <Text style={styles.loginLinkText}>
+            Already have an account?{' '}
+            <Text style={styles.loginLink}>Login</Text>
+          </Text>
+        </Pressable>
         <Button title="Back" variant="ghost" onPress={back} />
+        <EmailAuthModal
+          visible={authModalOpen}
+          displayName={nameDraft}
+          loading={authLoading}
+          onClose={() => {
+            if (!authLoading) setAuthModalOpen(false);
+          }}
+          onLogin={continueEmailLogin}
+          onSignUp={continueEmailSignUp}
+        />
       </Screen>
     );
   }
@@ -1090,6 +1159,20 @@ const styles = StyleSheet.create({
     fontFamily: Fonts.regular,
     color: Colors.navy,
     backgroundColor: Colors.white,
+  },
+  loginLinkRow: {
+    alignItems: 'center',
+    paddingVertical: 4,
+  },
+  loginLinkText: {
+    fontFamily: Fonts.regular,
+    fontSize: 14,
+    color: Colors.muted,
+    textAlign: 'center',
+  },
+  loginLink: {
+    fontFamily: Fonts.bold,
+    color: Colors.blue,
   },
   benefit: { flexDirection: 'row', gap: 10, alignItems: 'center' },
   benefitText: {

@@ -28,6 +28,18 @@ export type AuthService = {
     provider: AuthProvider,
     opts?: { email?: string; displayName?: string }
   ) => Promise<AuthResult>;
+  /** Email + password sign-in (no magic link). */
+  signInWithPassword: (email: string, password: string) => Promise<AuthResult>;
+  /**
+   * Create an account with email + password and sign in immediately.
+   * Requires “Confirm email” to be disabled in Supabase Auth settings
+   * (or the project must return a session on sign-up).
+   */
+  signUpWithPassword: (
+    email: string,
+    password: string,
+    opts?: { displayName?: string }
+  ) => Promise<AuthResult>;
   signOut: () => Promise<void>;
   getSession: () => Promise<Session | null>;
   getUser: () => Promise<User | null>;
@@ -79,10 +91,24 @@ function mapAuthProviderError(error: { message?: string; code?: string } | null,
   const message = error?.message || fallback;
   const code = error?.code || 'supabase_error';
 
+  if (/invalid login credentials|invalid.*email.*password/i.test(message)) {
+    return new AppError(
+      'Incorrect email or password.',
+      'invalid_login_credentials',
+      error
+    );
+  }
   if (/invalid.*credential|invalid.*token|jwt/i.test(message)) {
     return new AppError(
       'Google credentials were rejected. Confirm the Web and Android client IDs are listed in Supabase → Authentication → Google.',
       'google_invalid_credentials',
+      error
+    );
+  }
+  if (/user already registered|email.*already.*registered/i.test(message)) {
+    return new AppError(
+      'An account with this email already exists. Log in instead.',
+      'email_already_registered',
       error
     );
   }
@@ -222,6 +248,189 @@ async function signInWithEmail(email: string): Promise<Session | null> {
   return null;
 }
 
+function normalizeEmail(email: string): string {
+  const trimmed = email.trim().toLowerCase();
+  if (!trimmed || !trimmed.includes('@')) {
+    throw new AppError('Enter a valid email address', 'invalid_email');
+  }
+  return trimmed;
+}
+
+function requirePassword(password: string): string {
+  if (!password || password.length < 6) {
+    throw new AppError(
+      'Password must be at least 6 characters',
+      'invalid_password'
+    );
+  }
+  return password;
+}
+
+async function signInWithEmailPassword(
+  email: string,
+  password: string
+): Promise<Session> {
+  const supabase = getSupabase();
+  const { data, error } = await supabase.auth.signInWithPassword({
+    email: normalizeEmail(email),
+    password: requirePassword(password),
+  });
+  if (error) throw mapAuthProviderError(error, 'Could not sign in');
+  if (!data.session) {
+    throw new AppError('Sign-in did not return a session', 'auth_no_session');
+  }
+  return data.session;
+}
+
+async function readFunctionsError(
+  error: unknown,
+  data: unknown
+): Promise<{ message: string | null; status: number | null }> {
+  const context = (error as { context?: Response } | null)?.context ?? null;
+  const status = context?.status ?? null;
+
+  if (
+    data &&
+    typeof data === 'object' &&
+    'error' in data &&
+    typeof (data as { error: unknown }).error === 'string'
+  ) {
+    return { message: (data as { error: string }).error, status };
+  }
+
+  if (context && typeof context.json === 'function') {
+    try {
+      const body = (await context.json()) as { error?: string; msg?: string } | null;
+      if (body?.error) return { message: body.error, status };
+      if (body?.msg) return { message: body.msg, status };
+    } catch {
+      // Ignore non-JSON error bodies.
+    }
+  }
+
+  if (error instanceof Error && error.message) {
+    return { message: error.message, status };
+  }
+  return { message: null, status };
+}
+
+function isMissingEdgeFunctionError(
+  message: string | null,
+  status: number | null
+): boolean {
+  if (status === 404) return true;
+  if (!message) return false;
+  return /not found|404|function.*not.*(exist|found)|failed to fetch|network/i.test(
+    message
+  );
+}
+
+/**
+ * Preferred path: signup-email Edge Function creates a confirmed user
+ * (email_confirm: true) and returns tokens — no verification email.
+ */
+async function signUpViaEdgeFunction(
+  email: string,
+  password: string,
+  displayName?: string
+): Promise<Session | null> {
+  const supabase = getSupabase();
+  const { data, error } = await supabase.functions.invoke('signup-email', {
+    body: {
+      email,
+      password,
+      displayName: displayName?.trim() || undefined,
+    },
+  });
+
+  const payload = data as {
+    access_token?: string;
+    refresh_token?: string;
+    error?: string;
+  } | null;
+
+  const { message, status } = await readFunctionsError(error, data);
+  if (payload?.error || (error && message)) {
+    if (isMissingEdgeFunctionError(message, status)) return null;
+    throw new AppError(
+      payload?.error || message || 'Could not create account',
+      'signup_failed'
+    );
+  }
+
+  if (!payload?.access_token || !payload?.refresh_token) {
+    return null;
+  }
+
+  const { data: sessionData, error: sessionError } =
+    await supabase.auth.setSession({
+      access_token: payload.access_token,
+      refresh_token: payload.refresh_token,
+    });
+
+  if (sessionError) {
+    throw mapAuthProviderError(sessionError, 'Could not start session');
+  }
+  if (!sessionData.session) {
+    throw new AppError('Signup did not return a session', 'auth_no_session');
+  }
+
+  return sessionData.session;
+}
+
+/**
+ * Fallback when the Edge Function is not deployed: client signUp.
+ * Works immediately only if Supabase “Confirm email” is disabled
+ * (mailer_autoconfirm / no confirmation required).
+ */
+async function signUpViaClient(
+  email: string,
+  password: string,
+  displayName?: string
+): Promise<Session> {
+  const supabase = getSupabase();
+  const { data, error } = await supabase.auth.signUp({
+    email,
+    password,
+    options: {
+      data: displayName?.trim()
+        ? { full_name: displayName.trim(), name: displayName.trim() }
+        : undefined,
+    },
+  });
+  if (error) throw mapAuthProviderError(error, 'Could not create account');
+  if (data.session) return data.session;
+
+  const { data: signedIn, error: signInError } =
+    await supabase.auth.signInWithPassword({ email, password });
+  if (signInError || !signedIn.session) {
+    throw new AppError(
+      'Account created, but email confirmation is still required. Deploy the signup-email function, or turn off Confirm email in Supabase Auth.',
+      'email_confirmation_required',
+      signInError
+    );
+  }
+  return signedIn.session;
+}
+
+async function signUpWithEmailPassword(
+  email: string,
+  password: string,
+  displayName?: string
+): Promise<Session> {
+  const normalizedEmail = normalizeEmail(email);
+  const normalizedPassword = requirePassword(password);
+
+  const viaEdge = await signUpViaEdgeFunction(
+    normalizedEmail,
+    normalizedPassword,
+    displayName
+  );
+  if (viaEdge) return viaEdge;
+
+  return signUpViaClient(normalizedEmail, normalizedPassword, displayName);
+}
+
 async function updateProfileAfterSignIn(
   provider: AuthProvider,
   displayName?: string
@@ -277,6 +486,34 @@ export const supabaseAuth: AuthService = {
       provider,
       session,
       user: session?.user ?? user ?? null,
+    };
+  },
+
+  async signInWithPassword(email, password) {
+    requireConfigured();
+    const session = await signInWithEmailPassword(email, password);
+    const user = await updateProfileAfterSignIn('Email');
+    return {
+      ok: true,
+      provider: 'Email',
+      session,
+      user: session.user ?? user ?? null,
+    };
+  },
+
+  async signUpWithPassword(email, password, opts) {
+    requireConfigured();
+    const session = await signUpWithEmailPassword(
+      email,
+      password,
+      opts?.displayName
+    );
+    const user = await updateProfileAfterSignIn('Email', opts?.displayName);
+    return {
+      ok: true,
+      provider: 'Email',
+      session,
+      user: session.user ?? user ?? null,
     };
   },
 

@@ -57,7 +57,7 @@
     "lint": "expo lint",
     "typecheck": "tsc --noEmit",
     "supabase:push": "npx supabase db push",
-    "supabase:functions": "npx supabase functions deploy create-checkout-session && npx supabase functions deploy create-portal-session && npx supabase functions deploy stripe-webhook --no-verify-jwt && npx supabase functions deploy transcribe-audio"
+    "supabase:functions": "npx supabase functions deploy create-checkout-session && npx supabase functions deploy create-portal-session && npx supabase functions deploy stripe-return --no-verify-jwt && npx supabase functions deploy stripe-webhook --no-verify-jwt && npx supabase functions deploy transcribe-audio"
   },
   "private": true
 }
