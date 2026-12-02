@@ -1,8 +1,10 @@
-import * as Linking from 'expo-linking';
 import * as WebBrowser from 'expo-web-browser';
 import { Platform } from 'react-native';
 import type { Session, User } from '@supabase/supabase-js';
 
+import { SUPABASE_CONFIG_HINT } from '@/config/env';
+import { completeAuthFromUrl } from '@/lib/auth-callback';
+import { authCallbackUrl } from '@/lib/deep-links';
 import { AppError, fromSupabaseError } from '@/lib/errors';
 import {
   configureGoogleSignIn,
@@ -49,7 +51,7 @@ export type AuthService = {
 function requireConfigured() {
   if (!isSupabaseConfigured) {
     throw new AppError(
-      'Supabase is not configured. Add EXPO_PUBLIC_SUPABASE_URL and EXPO_PUBLIC_SUPABASE_ANON_KEY.',
+      SUPABASE_CONFIG_HINT,
       'supabase_not_configured'
     );
   }
@@ -57,34 +59,6 @@ function requireConfigured() {
 
 function mapProvider(provider: AuthProvider): 'google' | 'apple' {
   return provider === 'Apple' ? 'apple' : 'google';
-}
-
-function tokensFromUrl(url: string): {
-  access_token?: string;
-  refresh_token?: string;
-  error?: string;
-} {
-  const parsed = Linking.parse(url);
-  const query = parsed.queryParams ?? {};
-  const hash = url.includes('#') ? url.split('#')[1] : '';
-  const hashParams = new URLSearchParams(hash);
-
-  const access_token =
-    (query.access_token as string | undefined) ||
-    hashParams.get('access_token') ||
-    undefined;
-  const refresh_token =
-    (query.refresh_token as string | undefined) ||
-    hashParams.get('refresh_token') ||
-    undefined;
-  const error =
-    (query.error_description as string | undefined) ||
-    (query.error as string | undefined) ||
-    hashParams.get('error_description') ||
-    hashParams.get('error') ||
-    undefined;
-
-  return { access_token, refresh_token, error };
 }
 
 function mapAuthProviderError(error: { message?: string; code?: string } | null, fallback: string) {
@@ -137,27 +111,28 @@ function mapAuthProviderError(error: { message?: string; code?: string } | null,
   return new AppError(message, code, error);
 }
 
-async function createSessionFromUrl(url: string): Promise<Session | null> {
-  const { access_token, refresh_token, error } = tokensFromUrl(url);
-  if (error) throw new AppError(String(error), 'oauth_error');
-  if (!access_token || !refresh_token) return null;
+async function sessionAfterBrowser(
+  result: Awaited<ReturnType<typeof WebBrowser.openAuthSessionAsync>>
+): Promise<Session | null> {
+  if (result.type === 'success' && result.url) {
+    const session = await completeAuthFromUrl(result.url);
+    if (session) return session;
+  }
 
   const supabase = getSupabase();
-  const { data, error: sessionError } = await supabase.auth.setSession({
-    access_token,
-    refresh_token,
-  });
-  if (sessionError) {
-    throw mapAuthProviderError(sessionError, 'Could not create session');
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    const { data } = await supabase.auth.getSession();
+    if (data.session) return data.session;
+    await new Promise((resolve) => setTimeout(resolve, 200));
   }
-  return data.session;
+  return null;
 }
 
 async function signInWithOAuth(
   provider: 'google' | 'apple'
 ): Promise<Session | null> {
   const supabase = getSupabase();
-  const redirectTo = Linking.createURL('auth/callback');
+  const redirectTo = authCallbackUrl();
 
   const { data, error } = await supabase.auth.signInWithOAuth({
     provider,
@@ -176,10 +151,11 @@ async function signInWithOAuth(
   if (!data.url) throw new AppError('No OAuth URL returned', 'oauth_missing_url');
 
   const result = await WebBrowser.openAuthSessionAsync(data.url, redirectTo);
-  if (result.type !== 'success') {
+  const session = await sessionAfterBrowser(result);
+  if (!session) {
     throw new AppError('Sign-in was cancelled', 'oauth_cancelled');
   }
-  return createSessionFromUrl(result.url);
+  return session;
 }
 
 /**
@@ -215,7 +191,7 @@ async function signInWithNativeGoogle(): Promise<Session | null> {
     const idToken = response.data.idToken;
     if (!idToken) {
       throw new AppError(
-        'Google did not return an ID token. EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID must be the Web application OAuth client ID.',
+        'Google did not return an ID token. The Web client ID for this environment must be the Web application OAuth client ID.',
         'google_missing_id_token'
       );
     }
@@ -239,7 +215,7 @@ async function signInWithEmail(email: string): Promise<Session | null> {
   }
 
   const supabase = getSupabase();
-  const redirectTo = Linking.createURL('auth/callback');
+  const redirectTo = authCallbackUrl();
   const { error } = await supabase.auth.signInWithOtp({
     email: trimmed,
     options: { emailRedirectTo: redirectTo },

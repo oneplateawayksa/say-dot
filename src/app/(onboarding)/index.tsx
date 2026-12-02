@@ -30,7 +30,7 @@ import { toUserMessage } from '@/lib/errors';
 import { isSupabaseConfigured } from '@/lib/supabase';
 import { authService, type AuthProvider } from '@/services/auth';
 import { subscriptionService } from '@/services/subscription';
-import { pushOnboardingToRemote } from '@/services/sync';
+import { pullRemoteStateIntoStore, pushOnboardingToRemote } from '@/services/sync';
 import { useAppStore } from '@/store/app-store';
 import type { DayName } from '@/types';
 
@@ -166,10 +166,29 @@ export default function OnboardingScreen() {
     provider: AuthProvider,
     displayName: string
   ) => {
-    setName(displayName);
     setSetting('signin', provider);
-    await pushOnboardingToRemote();
     setAuthModalOpen(false);
+
+    // Returning members: restore remote state and skip the paywall
+    try {
+      const result = await subscriptionService.restore();
+      if (result.active) {
+        await pullRemoteStateIntoStore();
+        if (!useAppStore.getState().name?.trim() && displayName) {
+          setName(displayName);
+        }
+        setSetting('signin', provider);
+        completeOnboarding();
+        toast('Welcome back');
+        router.replace('/(tabs)/studio');
+        return;
+      }
+    } catch (err) {
+      console.warn('[onboarding] membership check after auth failed', err);
+    }
+
+    setName(displayName);
+    await pushOnboardingToRemote();
     next(12);
   };
 

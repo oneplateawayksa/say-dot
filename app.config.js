@@ -1,40 +1,57 @@
 /**
- * Expo app config. Keeps `app.json` as the base and injects Google Sign-In
- * settings that must come from env (no secrets — Client IDs only).
+ * Expo app config. `app.json` is the base. Scheme, application ids, Google
+ * Sign-In, and `extra.publicEnv` all come from env.config.js so native
+ * callbacks and the JavaScript bundle use the same environment.
  */
 const appJson = require('./app.json');
+const { resolveFromProcessEnv } = require('./env.config');
 
-function reversedIosUrlScheme(clientId) {
-  const match = String(clientId || '')
-    .trim()
-    .match(/^([a-z0-9-]+)\.apps\.googleusercontent\.com$/i);
-  return match ? `com.googleusercontent.apps.${match[1]}` : null;
+const fallback = process.env.NODE_ENV === 'production' ? 'production' : 'development';
+const publicEnv = resolveFromProcessEnv(fallback);
+
+const SECRET_ENV_NAMES = [
+  'STRIPE_SECRET_KEY',
+  'STRIPE_WEBHOOK_SECRET',
+  'SUPABASE_SERVICE_ROLE_KEY',
+  'SUPABASE_AUTH_EXTERNAL_GOOGLE_SECRET',
+  'OPENAI_API_KEY',
+];
+
+const serialized = JSON.stringify(publicEnv);
+for (const name of SECRET_ENV_NAMES) {
+  const value = process.env[name];
+  if (value && value.length > 8 && serialized.includes(value)) {
+    throw new Error(`Refusing to embed ${name} in the app config. Do not put secrets in EXPO_PUBLIC_ variables.`);
+  }
 }
 
-const webClientId =
-  process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID?.trim() ||
-  process.env.SUPABASE_AUTH_EXTERNAL_GOOGLE_CLIENT_ID?.trim() ||
-  '';
-
-const iosClientId = process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID?.trim() || '';
-
-const iosUrlScheme =
-  process.env.EXPO_PUBLIC_GOOGLE_IOS_URL_SCHEME?.trim() ||
-  reversedIosUrlScheme(iosClientId) ||
-  // Fallback so Android prebuild works without Firebase; replace with a real
-  // iOS client reversed ID before shipping iOS Google Sign-In.
-  reversedIosUrlScheme(webClientId);
+const scheme = publicEnv.scheme;
 
 /** @type {import('expo/config').ExpoConfig} */
 const expo = {
   ...appJson.expo,
+  name: publicEnv.appName,
+  scheme,
   android: {
     ...appJson.expo.android,
-    package: 'com.sayitwell.app',
+    package: publicEnv.androidPackage,
+    intentFilters: [
+      {
+        action: 'VIEW',
+        autoVerify: false,
+        category: ['BROWSABLE', 'DEFAULT'],
+        data: [
+          { scheme, host: 'auth', pathPrefix: '/callback' },
+          { scheme, host: 'membership' },
+          { scheme, pathPrefix: '/auth/callback' },
+          { scheme, pathPrefix: '/membership' },
+        ],
+      },
+    ],
   },
   ios: {
     ...appJson.expo.ios,
-    bundleIdentifier: appJson.expo.ios?.bundleIdentifier || 'com.sayitwell.app',
+    bundleIdentifier: publicEnv.iosBundleIdentifier,
   },
   plugins: [
     ...(appJson.expo.plugins || []).filter(
@@ -42,13 +59,17 @@ const expo = {
         plugin !== '@react-native-google-signin/google-signin' &&
         !(Array.isArray(plugin) && plugin[0] === '@react-native-google-signin/google-signin')
     ),
-    iosUrlScheme
+    publicEnv.googleIosUrlScheme
       ? [
           '@react-native-google-signin/google-signin',
-          { iosUrlScheme },
+          { iosUrlScheme: publicEnv.googleIosUrlScheme },
         ]
       : '@react-native-google-signin/google-signin',
   ],
+  extra: {
+    ...(appJson.expo.extra || {}),
+    publicEnv,
+  },
 };
 
 module.exports = { expo };

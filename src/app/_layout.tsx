@@ -55,6 +55,7 @@ function RootNavigator() {
         <Stack.Screen name="report" />
         <Stack.Screen name="tour" />
         <Stack.Screen name="membership" />
+        <Stack.Screen name="auth/callback" />
         <Stack.Screen name="docs/[slug]" />
       </Stack>
     </>

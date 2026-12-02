@@ -1,6 +1,8 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.1';
 import Stripe from 'https://esm.sh/stripe@17.7.0?target=deno';
 
+import { isAllowedStripeRedirect } from '../_shared/redirects.ts';
+
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers':
@@ -47,6 +49,12 @@ Deno.serve(async (req) => {
     }
 
     const { returnUrl } = await req.json();
+    if (!isAllowedStripeRedirect(String(returnUrl || ''), supabaseUrl)) {
+      return new Response(JSON.stringify({ error: 'Invalid redirect URL' }), {
+        status: 400,
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      });
+    }
     const { data: profile } = await supabase
       .from('profiles')
       .select('stripe_customer_id')

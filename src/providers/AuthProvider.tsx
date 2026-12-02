@@ -10,6 +10,8 @@ import {
 } from 'react';
 import type { Session, User } from '@supabase/supabase-js';
 
+import { completeAuthFromUrl } from '@/lib/auth-callback';
+import { noteIncomingUrl } from '@/lib/deep-links';
 import { isSupabaseConfigured, tryGetSupabase } from '@/lib/supabase';
 import { authService } from '@/services/auth';
 import { pullRemoteStateIntoStore } from '@/services/sync';
@@ -32,25 +34,12 @@ const AuthContext = createContext<AuthContextValue>({
 });
 
 async function createSessionFromUrl(url: string) {
-  const supabase = tryGetSupabase();
-  if (!supabase) return;
-
-  const parsed = Linking.parse(url);
-  const access_token =
-    (parsed.queryParams?.access_token as string | undefined) ??
-    undefined;
-  const refresh_token =
-    (parsed.queryParams?.refresh_token as string | undefined) ??
-    undefined;
-
-  // Hash fragment style (some OAuth redirects)
-  const hash = url.includes('#') ? url.split('#')[1] : '';
-  const hashParams = new URLSearchParams(hash);
-  const access = access_token || hashParams.get('access_token') || undefined;
-  const refresh = refresh_token || hashParams.get('refresh_token') || undefined;
-
-  if (!access || !refresh) return;
-  await supabase.auth.setSession({ access_token: access, refresh_token: refresh });
+  noteIncomingUrl(url);
+  try {
+    await completeAuthFromUrl(url);
+  } catch (err) {
+    console.warn('[auth] deep link session failed', err);
+  }
 }
 
 export function AuthProvider({ children }: { children: ReactNode }) {

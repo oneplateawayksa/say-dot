@@ -1,6 +1,8 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.1';
 import Stripe from 'https://esm.sh/stripe@17.7.0?target=deno';
 
+import { isAllowedStripeRedirect } from '../_shared/redirects.ts';
+
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers':
@@ -54,8 +56,11 @@ Deno.serve(async (req) => {
     const plan = body.plan === 'month' ? 'month' : 'year';
     const successUrl = String(body.successUrl || '');
     const cancelUrl = String(body.cancelUrl || '');
-    if (!successUrl || !cancelUrl) {
-      return new Response(JSON.stringify({ error: 'Missing redirect URLs' }), {
+    if (
+      !isAllowedStripeRedirect(successUrl, supabaseUrl) ||
+      !isAllowedStripeRedirect(cancelUrl, supabaseUrl)
+    ) {
+      return new Response(JSON.stringify({ error: 'Invalid redirect URLs' }), {
         status: 400,
         headers: { ...corsHeaders, 'Content-Type': 'application/json' },
       });

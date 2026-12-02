@@ -1,21 +1,13 @@
 /**
  * HTTPS bridge for Stripe Checkout / Billing Portal return URLs.
  * Stripe redirects here over https; this page then deep-links into the app
- * so WebBrowser.openAuthSessionAsync can dismiss and Expo Router can match.
+ * so the auth session can dismiss and Expo Router can match, including when
+ * the app was backgrounded or not running.
  *
  * Query: ?to=<encodeURIComponent(appDeepLink)>
- * Example: ?to=saydot%3A%2F%2F%2Fmembership%2Fsuccess
+ * Example: ?to=saydot%3A%2F%2Fmembership%2Fsuccess
  */
-const ALLOWED_SCHEMES = ['saydot:', 'exp:', 'exps:'];
-
-function isAllowedDeepLink(target: string): boolean {
-  try {
-    const url = new URL(target);
-    return ALLOWED_SCHEMES.includes(url.protocol);
-  } catch {
-    return ALLOWED_SCHEMES.some((scheme) => target.startsWith(scheme));
-  }
-}
+import { isAllowedDeepLink } from '../_shared/redirects.ts';
 
 function escapeHtml(value: string): string {
   return value

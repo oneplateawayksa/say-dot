@@ -1,3 +1,4 @@
+import { SUPABASE_CONFIG_HINT } from '@/config/env';
 import { AppError } from '@/lib/errors';
 import { getSupabase, isSupabaseConfigured } from '@/lib/supabase';
 import {
@@ -23,7 +24,7 @@ import { useAppStore } from '@/store/app-store';
 async function requireSignedInUserId(): Promise<string> {
   if (!isSupabaseConfigured) {
     throw new AppError(
-      'Supabase is not configured. Add EXPO_PUBLIC_SUPABASE_URL and EXPO_PUBLIC_SUPABASE_ANON_KEY.',
+      SUPABASE_CONFIG_HINT,
       'supabase_not_configured'
     );
   }

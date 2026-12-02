@@ -11,18 +11,29 @@ The Expo app talks to Supabase for:
 
 Catalog prompts (`src/content/prompts.ts`) stay in the app as static content.
 
-## 1. Create & link a Supabase project
+## 1. Environments
 
-1. Create a project at [https://supabase.com/dashboard](https://supabase.com/dashboard).
-2. Copy **Project URL** and **anon/publishable key** from **Project Settings → API**.
-3. Create `.env` from `.env.example`:
+One codebase, two isolated public configurations. `EXPO_PUBLIC_APP_ENV` selects the set:
 
-```bash
-EXPO_PUBLIC_SUPABASE_URL=https://YOUR_PROJECT_REF.supabase.co
-EXPO_PUBLIC_SUPABASE_ANON_KEY=your_anon_key
-```
+| | Development | Production |
+|---|---|---|
+| Flag | `EXPO_PUBLIC_APP_ENV=development` | `EXPO_PUBLIC_APP_ENV=production` |
+| EAS profile | `development` and `preview` | `production` |
+| Supabase | `EXPO_PUBLIC_DEV_SUPABASE_URL` / `EXPO_PUBLIC_DEV_SUPABASE_ANON_KEY` | `EXPO_PUBLIC_PROD_SUPABASE_URL` / `EXPO_PUBLIC_PROD_SUPABASE_ANON_KEY` |
+| Google Web client | `EXPO_PUBLIC_DEV_GOOGLE_WEB_CLIENT_ID` | `EXPO_PUBLIC_PROD_GOOGLE_WEB_CLIENT_ID` |
+| Scheme | `saydot` | `saydot` |
+| Android package | `com.sayitwell.app.dev` | `com.sayitwell.app` |
+| iOS bundle id | `com.sayitwell.app.dev` | `com.sayitwell.app` |
 
-4. Link and push migrations:
+`src/config/env.ts` is the only app module that reads environment variables. Native scheme, package, bundle id, and intent filters come from the same resolver in `app.config.js`.
+
+Unprefixed `EXPO_PUBLIC_SUPABASE_*` and `EXPO_PUBLIC_GOOGLE_*` values are a legacy fallback, used only when **neither** the development nor the production value is set. After you set either side, the other environment will not reuse those values.
+
+Stripe secret keys, webhook secrets, the Google client secret, and the Supabase service role key are **not** app configuration. Set them with `supabase secrets set` on the matching Supabase project. Never give them an `EXPO_PUBLIC_` name.
+
+Local development uses `.env` with `EXPO_PUBLIC_APP_ENV=development`. Production builds read the EAS **production** environment (`eas.json` sets the flag). Changing the scheme or application id requires a new native build; an existing binary keeps the scheme it was compiled with.
+
+Create a project for each environment at [https://supabase.com/dashboard](https://supabase.com/dashboard), copy the project URL and anon/publishable key into the matching variables, then link and push:
 
 ```bash
 npx supabase login
@@ -30,27 +41,25 @@ npx supabase link --project-ref YOUR_PROJECT_REF
 npx supabase db push
 ```
 
-Or paste `supabase/migrations/20260331120000_init.sql` into the SQL Editor and run it.
-
 ## 2. Google OAuth (native Android + browser fallback)
 
 The Android app uses **native Google Sign-In** (`@react-native-google-signin/google-signin`) and exchanges the Google **ID token** with Supabase via `signInWithIdToken`. Apple (and Google outside a native build) still use the browser OAuth flow (`signInWithOAuth`).
 
 ### Google Cloud Console
 
-Create / verify these OAuth clients (do not recreate if they already exist):
+Create a separate OAuth client set for each environment. Do not point the development app at the production Android client.
 
-1. **Web application** client (required)
+1. **Web application** client (required for that environment)
    - Authorized redirect URI:
 
    ```text
    https://YOUR_PROJECT_REF.supabase.co/auth/v1/callback
    ```
 
-   - Put this Client ID in the app as `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID`.
-   - Put the same Client ID **and** Client Secret in Supabase **Authentication → Providers → Google**.
+   - Put this Client ID in `EXPO_PUBLIC_DEV_GOOGLE_WEB_CLIENT_ID` or `EXPO_PUBLIC_PROD_GOOGLE_WEB_CLIENT_ID`.
+   - Put the same Client ID **and** Client Secret in that project's Supabase **Authentication → Providers → Google**. The secret never goes in the app.
 
-2. **Android** client (required for native account picker)
+2. **Android** client (required for the native account picker)
    - Package name: `com.sayitwell.app`
    - SHA-1 certificate fingerprints (add every signing key you use):
 
@@ -62,42 +71,54 @@ Create / verify these OAuth clients (do not recreate if they already exist):
 
 3. **iOS** client (optional until you ship iOS Google Sign-In)
    - Bundle ID: `com.sayitwell.app`
-   - Set `EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID` and/or `EXPO_PUBLIC_GOOGLE_IOS_URL_SCHEME`.
+   - Set `EXPO_PUBLIC_DEV_GOOGLE_IOS_CLIENT_ID` or `EXPO_PUBLIC_PROD_GOOGLE_IOS_CLIENT_ID`. The reversed URL scheme is derived from the client ID when `EXPO_PUBLIC_*_GOOGLE_IOS_URL_SCHEME` is omitted.
 
 Consent screen / scopes: keep `openid`, `.../auth/userinfo.email`, `.../auth/userinfo.profile`.
 
 ### Supabase Google provider
 
-**Authentication → Providers → Google**:
+On **each** project, **Authentication → Providers → Google**:
 
 - Enable Google.
-- **Client IDs**: comma-separated list of **Web**, **Android**, and (if any) **iOS** client IDs. Web client first.
-- **Client Secret**: Web client secret only.
+- **Client IDs**: comma-separated list of that environment’s **Web**, **Android**, and (if any) **iOS** client IDs. Web client first.
+- **Client Secret**: that environment’s Web client secret only.
 - Enable **Skip nonce check** for native `@react-native-google-signin/google-signin` (Original module) ID-token sign-in.
 
 ### Supabase redirect allow-list
 
-Still required for browser OAuth / magic links / Stripe returns.
+Browser OAuth uses PKCE and appends `sb_flow_id` to the callback, so allow-list entries must be wildcards. Exact URLs stop matching once that query parameter is added.
 
-**Authentication → URL Configuration → Redirect URLs** add:
+On **each** project, **Authentication → URL Configuration**:
+
+- Site URL: `saydot://`
+- Redirect URLs:
 
 ```text
-saydot://auth/callback
-saydot://membership/success
-saydot://membership/cancel
-saydot://membership
+saydot://**
 exp://**
+exps://**
 ```
 
-Site URL can stay `saydot://` for native, or your marketing site for web.
+The installed app and the Stripe return function both use `saydot`. Expo Go uses `exp://`. Add `saydotdev://**` only after you set `EXPO_PUBLIC_DEV_APP_SCHEME=saydotdev`, rebuild the native app, and redeploy `stripe-return`.
+
+Paths the app actually opens:
+
+- `saydot://auth/callback` — OAuth and magic-link return
+- `…/membership/success` — Checkout success
+- `…/membership/cancel` — Checkout cancel
+- `…/membership` — billing portal return
+
+These links are registered as Android intent filters and iOS URL schemes for the scheme of that build. They open the app when it is in the foreground, backgrounded, or not running. Expo Go still uses `exp://` and cannot register `saydot` / `saydotdev`.
 
 ### Apple (optional)
 
-Enable Apple provider in Supabase with your Services ID / key. The app uses the browser OAuth flow (`signInWithOAuth`).
+Enable the Apple provider in each Supabase project with that environment’s Services ID / key. The app uses the browser OAuth flow (`signInWithOAuth`) and the same `auth/callback` redirect.
 
 ## 3. Stripe
 
-### Stripe Dashboard
+Use **test mode** on the development Stripe account and **live mode** on the production account. Each Supabase project stores only its own secrets.
+
+### Stripe Dashboard (repeat per environment)
 
 1. Create products/prices:
    - Yearly £69.99 (with optional 3-day trial on Checkout)
@@ -107,23 +128,29 @@ Enable Apple provider in Supabase with your Services ID / key. The app uses the 
 ### Edge Function secrets
 
 ```bash
-npx supabase secrets set STRIPE_SECRET_KEY=sk_test_...
+npx supabase secrets set STRIPE_SECRET_KEY=sk_test_or_live_...
 npx supabase secrets set STRIPE_WEBHOOK_SECRET=whsec_...
 npx supabase secrets set STRIPE_PRICE_YEARLY=price_...
 npx supabase secrets set STRIPE_PRICE_MONTHLY=price_...
+npx supabase secrets set ALLOWED_APP_SCHEMES=saydot,saydotdev,exp,exps
 ```
 
+`ALLOWED_APP_SCHEMES` is not a secret. The default already allows both app schemes plus Expo Go. Checkout and portal redirects must come back through this project's `functions/v1/stripe-return` bridge, and the `to` parameter must be one of the app paths above.
+
 ### Deploy functions
+
+Redeploy after changing redirect validation:
 
 ```bash
 npx supabase functions deploy create-checkout-session
 npx supabase functions deploy create-portal-session
+npx supabase functions deploy stripe-return --no-verify-jwt
 npx supabase functions deploy stripe-webhook --no-verify-jwt
 ```
 
 ### Webhook endpoint
 
-Stripe → Developers → Webhooks → endpoint:
+Stripe → Developers → Webhooks → endpoint (test endpoint on the development account, live endpoint on the production account):
 
 ```text
 https://YOUR_PROJECT_REF.supabase.co/functions/v1/stripe-webhook
@@ -137,6 +164,10 @@ Events:
 - `invoice.payment_succeeded`
 - `invoice.payment_failed`
 - `charge.refunded`
+
+### EAS
+
+Create the same `EXPO_PUBLIC_DEV_*` or `EXPO_PUBLIC_PROD_*` variables in the matching EAS environment (development or production). `eas.json` forces `EXPO_PUBLIC_APP_ENV` so a production build cannot select the development flag. The preview profile uses the development environment and development flag. Do not mark `EXPO_PUBLIC_` variables as secret visibility; EAS secrets are not inlined into the app. Do not create EAS variables for `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `SUPABASE_SERVICE_ROLE_KEY`, or the Google client secret.
 
 ## 4. Database schema (relationships)
 
@@ -176,33 +207,42 @@ Storage:
 
 ## 6. App deep links
 
-Scheme: `saydot` (`app.json`)
+The scheme is chosen by `EXPO_PUBLIC_APP_ENV` (`app.config.js`), not hardcoded in screens.
 
-- `saydot://auth/callback` — OAuth return
-- `saydot://membership/success` — Checkout success
-- `saydot://membership/cancel` — Checkout cancel
+| Environment | Scheme | OAuth callback | Checkout |
+|---|---|---|---|
+| Development build | `saydot` | `saydot://auth/callback` | `saydot://membership/success` and `…/cancel` |
+| Production build | `saydot` | `saydot://auth/callback` | `saydot://membership/success` and `…/cancel` |
+| Expo Go | `exp` | `exp://<host>/--/auth/callback` | same host, `membership/success` or `cancel` |
+
+Stripe cannot redirect straight to a custom scheme. Checkout uses `https://<project>.supabase.co/functions/v1/stripe-return?to=<deep link>`, and that page opens the app. Android intent filters and the iOS URL scheme for the active environment handle delivery when the app is open, backgrounded, or closed.
 
 ## 7. Security notes
 
-- Only `EXPO_PUBLIC_SUPABASE_*` keys ship in the app.
-- Stripe secret + webhook secret live only in Edge Function secrets.
+- The app only embeds public values: Supabase URL, anon/publishable key, and Google client IDs. `app.config.js` refuses to embed `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_AUTH_EXTERNAL_GOOGLE_SECRET`, or `OPENAI_API_KEY`.
+- Do not put those secrets in `EXPO_PUBLIC_` variables. They stay in Supabase Edge Function secrets.
 - RLS is enabled on every user table.
 - Never commit `.env` or service-role keys.
 
 ## 8. Local verification checklist
 
-- [ ] `.env` loaded; Expo restarted
-- [ ] Migration applied
+- [ ] `.env` has `EXPO_PUBLIC_APP_ENV=development` and the `EXPO_PUBLIC_DEV_*` values; Expo was restarted
+- [ ] `node scripts/verify-env-config.js` passes
+- [ ] Migration applied on the development project
+- [ ] Native Google Sign-In is used only in a binary that includes `RNGoogleSignin`; otherwise Google uses the browser flow
 - [ ] Native Google Sign-In on Android opens the account picker and creates a Supabase session
-- [ ] Google user appears under Supabase **Authentication → Users**
+- [ ] Browser Google/Apple sign-in returns to `auth/callback` with the app open, backgrounded, and closed
+- [ ] Google user appears under the **development** project’s **Authentication → Users**
 - [ ] Session survives app restart; Sign out then Google Sign-In again works
 - [ ] Profile row created for new user
 - [ ] Goals / schedule persist after reinstall (signed in)
 - [ ] Take saved appears in Progress after refresh
 - [ ] Own prompt persists
 - [ ] Report inserts remotely
-- [ ] Stripe Checkout completes; `subscriptions.status` becomes `trialing`/`active`
+- [ ] Stripe Checkout (test mode) returns to the app and `subscriptions.status` becomes `trialing`/`active`
+- [ ] The same checkout return works with the app backgrounded and with the app closed
 - [ ] Restore purchases / Refresh status reflects webhook state
+- [ ] A production build (`EXPO_PUBLIC_APP_ENV=production`) uses the production Supabase URL, `saydot`, and `com.sayitwell.app`, and does not contain the development keys
 - [ ] Sign out clears session; protected gate returns to onboarding when needed
 
 ## 9. Remaining / out of scope for this pass

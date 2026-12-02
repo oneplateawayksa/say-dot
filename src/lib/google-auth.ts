@@ -1,10 +1,11 @@
 import Constants from 'expo-constants';
-import { Platform } from 'react-native';
+import { Platform, TurboModuleRegistry } from 'react-native';
 
+import { env } from '@/config/env';
 import { AppError } from '@/lib/errors';
 
-const webClientId = process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID?.trim() ?? '';
-const iosClientId = process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID?.trim() ?? '';
+const webClientId = env.googleWebClientId;
+const iosClientId = env.googleIosClientId;
 
 let configured = false;
 
@@ -12,13 +13,19 @@ export function isNativeGoogleSignInAvailable(): boolean {
   if (Platform.OS === 'web') return false;
   // Expo Go cannot load the native Google Sign-In module.
   if (Constants.appOwnership === 'expo') return false;
-  return Platform.OS === 'android' || Platform.OS === 'ios';
+  // Dev clients and release binaries built before this module was added throw
+  // if the package is imported. Probe the registry instead of importing it.
+  try {
+    return TurboModuleRegistry.get('RNGoogleSignin') != null;
+  } catch {
+    return false;
+  }
 }
 
 export function requireGoogleWebClientId(): string {
   if (!webClientId) {
     throw new AppError(
-      'Google Sign-In is not configured. Add EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID (Web OAuth client ID) to .env.',
+      'Google Sign-In is not configured. Add the Web OAuth client ID for this environment (EXPO_PUBLIC_DEV_GOOGLE_WEB_CLIENT_ID or EXPO_PUBLIC_PROD_GOOGLE_WEB_CLIENT_ID).',
       'google_missing_web_client_id'
     );
   }
@@ -69,7 +76,7 @@ export function mapGoogleSignInError(err: unknown): AppError {
   // Android DEVELOPER_ERROR (10) usually means package name / SHA-1 mismatch.
   if (code === '10' || /DEVELOPER_ERROR/i.test(message)) {
     return new AppError(
-      'Google Sign-In is misconfigured. Confirm the Android OAuth client package name (com.sayitwell.app) and SHA-1 fingerprint match this build.',
+      `Google Sign-In is misconfigured. Confirm the Android OAuth client package name (${env.androidPackage}) and SHA-1 fingerprint match this build.`,
       'google_developer_error',
       err
     );
