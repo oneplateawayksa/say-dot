@@ -64,7 +64,7 @@ export default function ProfileScreen() {
   const ini = (name || 'You').slice(0, 2).toUpperCase();
 
   return (
-    <Screen safeTop={false} contentStyle={styles.content}>
+    <Screen safeBottom={false} bottomExtra={28} contentStyle={styles.content}>
       <View style={styles.header}>
         <View style={styles.avatar}>
           <Text style={styles.avatarText}>{ini}</Text>

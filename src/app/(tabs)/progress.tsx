@@ -70,7 +70,7 @@ export default function ProgressScreen() {
   ];
 
   return (
-    <Screen safeTop={false} contentStyle={styles.content}>
+    <Screen safeBottom={false} bottomExtra={28} contentStyle={styles.content}>
       <H1>Progress</H1>
 
       <View style={styles.stats}>

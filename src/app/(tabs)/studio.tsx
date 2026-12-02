@@ -93,7 +93,7 @@ export default function StudioScreen() {
   const catLabel = CAT_LABEL[p.cat] || p.cat;
 
   return (
-    <Screen safeTop={false} contentStyle={styles.content}>
+    <Screen safeBottom={false} bottomExtra={28} contentStyle={styles.content}>
       <View>
         <K mono style={{ color: c.text }}>
           Speaking practice

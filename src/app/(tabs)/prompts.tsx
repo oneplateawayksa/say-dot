@@ -39,7 +39,7 @@ export default function PromptsScreen() {
   );
 
   return (
-    <Screen safeTop={false} contentStyle={styles.content}>
+    <Screen safeBottom={false} bottomExtra={28} contentStyle={styles.content}>
       <H1>Prompts</H1>
 
       <Card style={styles.searchCard}>

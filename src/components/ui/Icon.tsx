@@ -3,6 +3,7 @@ import Svg, { Circle, Path, Rect } from 'react-native-svg';
 import { Brand } from '@/constants/theme';
 
 export type IconName =
+  | 'home'
   | 'mic'
   | 'list'
   | 'chart'
@@ -57,6 +58,9 @@ export function Icon({
 
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" accessibilityElementsHidden>
+      {name === 'home' && (
+        <Path d="M3 10.5L12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z" {...common} />
+      )}
       {name === 'mic' && (
         <>
           <Rect x={9} y={3} width={6} height={11} rx={3} {...common} />

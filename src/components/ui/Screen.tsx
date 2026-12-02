@@ -17,8 +17,15 @@ type Props = {
   style?: ViewStyle;
   contentStyle?: ViewStyle;
   padded?: boolean;
-  /** When false, skip top safe-area (use under TopPillNav). */
+  /** When false, skip top safe-area (e.g. custom header already inset). */
   safeTop?: boolean;
+  /**
+   * When false, skip home-indicator inset (use inside bottom tabs —
+   * the tab bar already owns that space).
+   */
+  safeBottom?: boolean;
+  /** Extra bottom padding beyond the safe inset (e.g. clear a floating FAB). */
+  bottomExtra?: number;
 };
 
 export function Screen({
@@ -30,6 +37,8 @@ export function Screen({
   contentStyle,
   padded = true,
   safeTop = true,
+  safeBottom = true,
+  bottomExtra = 0,
 }: Props) {
   const insets = useSafeAreaInsets();
   const c = useThemeColors();
@@ -37,7 +46,7 @@ export function Screen({
   const bg = dark ? Brand.navy : pale ? c.pale : c.ground;
   const pad = {
     paddingTop: (padded ? 20 : 8) + (safeTop ? insets.top : 0),
-    paddingBottom: 24 + insets.bottom,
+    paddingBottom: 24 + (safeBottom ? insets.bottom : 0) + bottomExtra,
     paddingHorizontal: padded ? 22 : 0,
   };
 
