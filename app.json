@@ -9,9 +9,11 @@
     "userInterfaceStyle": "automatic",
     "ios": {
       "supportsTablet": true,
+      "usesAppleSignIn": true,
       "infoPlist": {
         "NSMicrophoneUsageDescription": "Say It Well needs the microphone so you can record practice answers and hear yourself back.",
-        "NSSpeechRecognitionUsageDescription": "Say It Well can show a live transcript while you practise (when available)."
+        "NSSpeechRecognitionUsageDescription": "Say It Well can show a live transcript while you practise (when available).",
+        "ITSAppUsesNonExemptEncryption": false
       }
     },
     "android": {
@@ -49,7 +51,8 @@
           "recordAudioAndroid": true
         }
       ],
-      "expo-secure-store"
+      "expo-secure-store",
+      "expo-apple-authentication"
     ],
     "experiments": {
       "typedRoutes": true,

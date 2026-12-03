@@ -7,6 +7,11 @@ import { completeAuthFromUrl } from '@/lib/auth-callback';
 import { authCallbackUrl } from '@/lib/deep-links';
 import { AppError, fromSupabaseError } from '@/lib/errors';
 import {
+  appleFullName,
+  isNativeAppleSignInAvailable,
+  mapAppleSignInError,
+} from '@/lib/apple-auth';
+import {
   configureGoogleSignIn,
   isNativeGoogleSignInAvailable,
   mapGoogleSignInError,
@@ -74,8 +79,8 @@ function mapAuthProviderError(error: { message?: string; code?: string } | null,
   }
   if (/invalid.*credential|invalid.*token|jwt/i.test(message)) {
     return new AppError(
-      'Google credentials were rejected. Confirm the Web and Android client IDs are listed in Supabase → Authentication → Google.',
-      'google_invalid_credentials',
+      'Sign-in credentials were rejected. Confirm Apple/Google client IDs are listed in Supabase → Authentication → Providers.',
+      'oauth_invalid_credentials',
       error
     );
   }
@@ -156,6 +161,58 @@ async function signInWithOAuth(
     throw new AppError('Sign-in was cancelled', 'oauth_cancelled');
   }
   return session;
+}
+
+/**
+ * Native Sign in with Apple → identity token → Supabase session.
+ * Preferred on iOS (including Expo Go when Apple Sign-In is available).
+ */
+async function signInWithNativeApple(): Promise<Session | null> {
+  if (!(await isNativeAppleSignInAvailable())) {
+    throw new AppError(
+      'Sign in with Apple is not available on this device.',
+      'apple_unavailable'
+    );
+  }
+
+  try {
+    const AppleAuthentication = await import('expo-apple-authentication');
+    const credential = await AppleAuthentication.signInAsync({
+      requestedScopes: [
+        AppleAuthentication.AppleAuthenticationScope.FULL_NAME,
+        AppleAuthentication.AppleAuthenticationScope.EMAIL,
+      ],
+    });
+
+    if (!credential.identityToken) {
+      throw new AppError(
+        'Apple did not return an identity token.',
+        'apple_missing_id_token'
+      );
+    }
+
+    const supabase = getSupabase();
+    const { data, error } = await supabase.auth.signInWithIdToken({
+      provider: 'apple',
+      token: credential.identityToken,
+    });
+    if (error) throw mapAuthProviderError(error, 'Could not verify Apple sign-in with Supabase');
+
+    const resolvedName = appleFullName(credential.fullName);
+    if (resolvedName) {
+      await supabase.auth.updateUser({
+        data: {
+          full_name: resolvedName,
+          given_name: credential.fullName?.givenName ?? undefined,
+          family_name: credential.fullName?.familyName ?? undefined,
+        },
+      });
+    }
+
+    return data.session;
+  } catch (err) {
+    throw mapAppleSignInError(err);
+  }
 }
 
 /**
@@ -449,7 +506,9 @@ export const supabaseAuth: AuthService = {
 
     let session: Session | null = null;
 
-    if (provider === 'Google' && isNativeGoogleSignInAvailable()) {
+    if (provider === 'Apple' && (await isNativeAppleSignInAvailable())) {
+      session = await signInWithNativeApple();
+    } else if (provider === 'Google' && isNativeGoogleSignInAvailable()) {
       session = await signInWithNativeGoogle();
     } else {
       session = await signInWithOAuth(mapProvider(provider));
