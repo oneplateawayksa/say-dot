@@ -65,6 +65,7 @@ export async function pullRemoteStateIntoStore(): Promise<boolean> {
   ]);
 
   const store = useAppStore.getState();
+  const remoteOnboarded = bundle.profile.onboarded && bundle.member;
   useAppStore.setState({
     name: bundle.profile.display_name || store.name,
     goals: bundle.goals,
@@ -73,7 +74,12 @@ export async function pullRemoteStateIntoStore(): Promise<boolean> {
     len: bundle.len,
     member: bundle.member,
     membershipPlan: bundle.membershipPlan,
-    onboarded: bundle.profile.onboarded && bundle.member,
+    onboarded: remoteOnboarded,
+    // Reinstall / new device: restore device tour flag from backend profile
+    onboardingComplete:
+      store.onboardingComplete ||
+      remoteOnboarded ||
+      bundle.profile.onboarded,
     tipsDismissed: bundle.profile.tips_dismissed,
     shuffle: bundle.profile.shuffle,
     coach: bundle.profile.voice !== 'Off',

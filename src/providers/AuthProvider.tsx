@@ -13,6 +13,7 @@ import type { Session, User } from '@supabase/supabase-js';
 
 import { completeAuthFromUrl } from '@/lib/auth-callback';
 import { membershipOutcomeFromUrl, noteIncomingUrl } from '@/lib/deep-links';
+import { registerAndSyncPushToken } from '@/lib/push';
 import { isSupabaseConfigured, tryGetSupabase } from '@/lib/supabase';
 import { authService } from '@/services/auth';
 import { pullRemoteStateIntoStore } from '@/services/sync';
@@ -65,6 +66,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         await pullRemoteStateIntoStore();
       } catch (err) {
         console.warn('[auth] remote pull failed', err);
+      }
+      try {
+        await registerAndSyncPushToken();
+      } catch (err) {
+        console.warn('[auth] push registration failed', err);
       }
     }
   }, []);

@@ -90,6 +90,7 @@ type AppStore = PersistedState & {
 
 const defaults: PersistedState = {
   onboarded: false,
+  onboardingComplete: false,
   step: 1,
   goals: [],
   days: ['Mon', 'Wed', 'Fri'],
@@ -113,7 +114,29 @@ export const useAppStore = create<AppStore>()(
       ...defaults,
       hydrated: false,
       editingSchedule: false,
-      setHydrated: (v) => set({ hydrated: v }),
+      setHydrated: (v) => {
+        if (!v) {
+          set({ hydrated: false });
+          return;
+        }
+        const s = get();
+        const step = Number(s.step);
+        const onboardingComplete =
+          s.onboardingComplete ||
+          s.onboarded ||
+          (step >= 11 && step <= 12);
+        let nextStep = step;
+        if (onboardingComplete && !s.onboarded && !s.editingSchedule) {
+          if (!step || step < 11 || step > 12) nextStep = 11;
+        } else if (!s.onboarded && !s.editingSchedule) {
+          if (!step || step < 1 || step > 12) nextStep = 1;
+        }
+        set({
+          hydrated: true,
+          onboardingComplete,
+          step: nextStep,
+        });
+      },
       setEditingSchedule: (v) => set({ editingSchedule: v }),
       setStep: (n) => set({ step: n }),
       toggleGoal: (g) =>
@@ -148,10 +171,11 @@ export const useAppStore = create<AppStore>()(
         remote((m) => m.syncSettingsPatch({ name: n }));
       },
       setMember: (v) => set({ member: v }),
-      setOnboarded: (v) => set({ onboarded: v }),
+      setOnboarded: (v) =>
+        set(v ? { onboarded: true, onboardingComplete: true } : { onboarded: false }),
       setMembershipPlan: (p) => set({ membershipPlan: p }),
       completeOnboarding: () => {
-        set({ onboarded: true, member: true });
+        set({ onboarded: true, member: true, onboardingComplete: true });
         remote((m) => m.completeOnboardingRemote());
       },
       bumpShuffle: () =>
@@ -216,22 +240,26 @@ export const useAppStore = create<AppStore>()(
           ),
         })),
       resetAll: () => set({ ...defaults, hydrated: true }),
-      signOut: () => set({ onboarded: false, step: 11, member: false }),
+      // Keep onboardingComplete so logout never restarts the 12-step tour
+      signOut: () =>
+        set({
+          onboarded: false,
+          member: false,
+          step: 11,
+          onboardingComplete: true,
+        }),
     }),
     {
       name: 'sayitwell.v4',
       storage: createJSONStorage(() => AsyncStorage),
       onRehydrateStorage: () => (state) => {
-        if (state && !state.onboarded && !state.editingSchedule) {
-          // Fresh installs / new storage key always start onboarding at step 1
-          const s = Number(state.step);
-          if (!s || s < 1 || s > 12) state.setStep(1);
-        }
         state?.pruneTakes();
+        // setHydrated also migrates onboardingComplete + clamps step
         state?.setHydrated(true);
       },
       partialize: (s) => ({
         onboarded: s.onboarded,
+        onboardingComplete: s.onboardingComplete,
         step: s.step,
         goals: s.goals,
         days: s.days,

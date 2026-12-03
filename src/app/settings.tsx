@@ -1,10 +1,18 @@
+import { DateTimePicker } from '@expo/ui/community/datetime-picker';
+import {
+  getRecordingPermissionsAsync,
+  requestRecordingPermissionsAsync,
+} from 'expo-audio';
 import * as Linking from 'expo-linking';
 import * as Notifications from 'expo-notifications';
-import { router } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
 import {
   Alert,
+  AppState,
+  Modal,
+  Platform,
   Pressable,
   StyleSheet,
   Text,
@@ -21,8 +29,8 @@ import { H1 } from '@/components/ui/Typography';
 import { Fonts, FontSize, type ThemeColors } from '@/constants/theme';
 import { useThemeColors } from '@/hooks/use-theme';
 import { applyAppearance } from '@/lib/appearance';
-import { setupPracticeReminders } from '@/lib/reminders';
 import { toUserMessage } from '@/lib/errors';
+import { setupPracticeReminders } from '@/lib/reminders';
 import { authService } from '@/services/auth';
 import { subscriptionService } from '@/services/subscription';
 import { pullRemoteStateIntoStore } from '@/services/sync';
@@ -40,6 +48,32 @@ const TIMEZONES = [
 ];
 
 const APPEARANCE_OPTS: AppSettings['appearance'][] = ['Light', 'Dark', 'System'];
+const VOICE_OPTS: AppSettings['voice'][] = ['System', 'Off'];
+const COMMIT_OPTS: AppSettings['commit'][] = [5, 10, 15];
+const AUTODEL_OPTS: AppSettings['autodel'][] = [
+  'Keep',
+  'After 30 days',
+  'After 90 days',
+];
+const SIGNIN_OPTS: AppSettings['signin'][] = ['Apple', 'Google', 'Email'];
+
+function timeToDate(value: string): Date {
+  const [hRaw, mRaw] = value.split(':');
+  const h = Math.min(23, Math.max(0, parseInt(hRaw || '0', 10) || 0));
+  const m = Math.min(59, Math.max(0, parseInt(mRaw || '0', 10) || 0));
+  const d = new Date();
+  d.setHours(h, m, 0, 0);
+  return d;
+}
+
+function dateToTime(date: Date): string {
+  return `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
+}
+
+function permissionLabel(granted: boolean | undefined, fallback = 'Device managed') {
+  if (granted == null) return fallback;
+  return granted ? 'Allowed' : 'Not allowed';
+}
 
 function Row({
   label,
@@ -109,37 +143,61 @@ export default function SettingsScreen() {
   const resetAnnouncements = useAppStore((s) => s.resetAnnouncements);
 
   const [notifLabel, setNotifLabel] = useState('Tap to manage');
+  const [micLabel, setMicLabel] = useState('Tap to manage');
+  const [showTimePicker, setShowTimePicker] = useState(false);
+  const [draftTime, setDraftTime] = useState(() => timeToDate(time));
+  const [restoring, setRestoring] = useState(false);
 
-  useEffect(() => {
-    applyAppearance(getSetting('appearance'));
-    let cancelled = false;
-    void (async () => {
-      try {
-        const n = await Notifications.getPermissionsAsync();
-        if (!cancelled) setNotifLabel(n.granted ? 'Allowed' : 'Device managed');
-      } catch {
-        if (!cancelled) setNotifLabel('Device managed');
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- load once when settings opens
+  const refreshPermissions = useCallback(async () => {
+    try {
+      const n = await Notifications.getPermissionsAsync();
+      setNotifLabel(permissionLabel(n.granted));
+    } catch {
+      setNotifLabel('Device managed');
+    }
+    try {
+      const m = await getRecordingPermissionsAsync();
+      setMicLabel(permissionLabel(m.granted));
+    } catch {
+      setMicLabel('Device managed');
+    }
   }, []);
 
-  const cycle = <K extends keyof AppSettings>(key: K, opts: AppSettings[K][]) => {
-    const cur = getSetting(key);
-    const i = opts.indexOf(cur);
-    const next = opts[(i + 1) % opts.length];
-    setSetting(key, next);
-    return next;
+  useFocusEffect(
+    useCallback(() => {
+      applyAppearance(getSetting('appearance'));
+      void refreshPermissions();
+      const sub = AppState.addEventListener('change', (state) => {
+        if (state === 'active') void refreshPermissions();
+      });
+      return () => sub.remove();
+    }, [getSetting, refreshPermissions])
+  );
+
+  const chooseOption = <T extends string | number>(
+    title: string,
+    opts: T[],
+    current: T,
+    onPick: (next: T) => void
+  ) => {
+    Alert.alert(
+      title,
+      undefined,
+      [
+        ...opts.map((opt) => ({
+          text: String(opt) === String(current) ? `${opt} ✓` : String(opt),
+          onPress: () => onPick(opt),
+        })),
+        { text: 'Cancel', style: 'cancel' as const },
+      ],
+      { cancelable: true }
+    );
   };
 
   const saveReminderTime = async (value: string) => {
     const cleaned = value.trim();
     if (!/^\d{1,2}:\d{2}$/.test(cleaned)) {
       toast('Use 24-hour time like 08:30');
-      setTime(time);
       return;
     }
     const [hRaw, mRaw] = cleaned.split(':');
@@ -153,6 +211,16 @@ export default function SettingsScreen() {
         ? `Reminder set for ${normalized}`
         : 'Time saved. Allow notifications to schedule reminders.'
     );
+  };
+
+  const openTimePicker = () => {
+    setDraftTime(timeToDate(time));
+    setShowTimePicker(true);
+  };
+
+  const confirmTimePicker = async (date: Date) => {
+    setShowTimePicker(false);
+    await saveReminderTime(dateToTime(date));
   };
 
   const openSystemSettings = async () => {
@@ -184,6 +252,8 @@ export default function SettingsScreen() {
           last
           c={c}
           onPress={async () => {
+            if (restoring) return;
+            setRestoring(true);
             try {
               const result = await subscriptionService.restore();
               await pullRemoteStateIntoStore();
@@ -195,6 +265,8 @@ export default function SettingsScreen() {
               }
             } catch (err) {
               toast(toUserMessage(err, 'Could not restore purchases'));
+            } finally {
+              setRestoring(false);
             }
           }}
         />
@@ -207,20 +279,25 @@ export default function SettingsScreen() {
           c={c}
           right={<Text style={styles.val}>{notifLabel}</Text>}
           onPress={async () => {
-            const existing = await Notifications.getPermissionsAsync();
-            if (existing.granted) {
-              toast('Notifications are allowed. Change them in system Settings if needed.');
-              await openSystemSettings();
-              return;
-            }
-            const next = await Notifications.requestPermissionsAsync();
-            setNotifLabel(next.granted ? 'Allowed' : 'Device managed');
-            if (next.granted) {
-              await setupPracticeReminders(days, time);
-              toast('Notifications allowed. Practice reminders are on.');
-            } else {
-              toast('Enable notifications in system Settings.');
-              await openSystemSettings();
+            try {
+              const existing = await Notifications.getPermissionsAsync();
+              if (existing.granted) {
+                setNotifLabel('Allowed');
+                toast('Notifications are allowed. Change them in system Settings if needed.');
+                await openSystemSettings();
+                return;
+              }
+              const next = await Notifications.requestPermissionsAsync();
+              setNotifLabel(permissionLabel(next.granted));
+              if (next.granted) {
+                await setupPracticeReminders(days, time);
+                toast('Notifications allowed. Practice reminders are on.');
+              } else {
+                toast('Enable notifications in system Settings.');
+                await openSystemSettings();
+              }
+            } catch (err) {
+              toast(toUserMessage(err, 'Could not update notifications'));
             }
           }}
         />
@@ -229,26 +306,43 @@ export default function SettingsScreen() {
           icon="clock"
           c={c}
           right={
-            <TextInput
-              value={time}
-              onChangeText={setTime}
-              onEndEditing={(e) => saveReminderTime(e.nativeEvent.text)}
-              onSubmitEditing={(e) => saveReminderTime(e.nativeEvent.text)}
-              keyboardType="numbers-and-punctuation"
+            <Pressable
+              onPress={openTimePicker}
               style={styles.time}
+              accessibilityRole="button"
               accessibilityLabel="Practice reminder time"
-            />
+            >
+              <Text style={styles.timeText}>{time}</Text>
+            </Pressable>
           }
+          onPress={openTimePicker}
         />
         <Row
           label="Microphone"
           icon="mic"
           last
           c={c}
-          right={<Text style={styles.val}>Device managed</Text>}
+          right={<Text style={styles.val}>{micLabel}</Text>}
           onPress={async () => {
-            toast('Microphone access is requested the first time you record. Manage it in system Settings.');
-            await openSystemSettings();
+            try {
+              const existing = await getRecordingPermissionsAsync();
+              if (existing.granted) {
+                setMicLabel('Allowed');
+                toast('Microphone is allowed. Change it in system Settings if needed.');
+                await openSystemSettings();
+                return;
+              }
+              const next = await requestRecordingPermissionsAsync();
+              setMicLabel(permissionLabel(next.granted));
+              if (next.granted) {
+                toast('Microphone allowed. You’re ready to record.');
+              } else {
+                toast('Enable microphone access in system Settings.');
+                await openSystemSettings();
+              }
+            } catch (err) {
+              toast(toUserMessage(err, 'Could not update microphone access'));
+            }
           }}
         />
       </Sect>
@@ -259,37 +353,53 @@ export default function SettingsScreen() {
           icon="volume"
           c={c}
           right={<Text style={styles.val}>{getSetting('voice')}</Text>}
-          onPress={() => {
-            const next = cycle('voice', ['System', 'Off']);
-            toast(next === 'Off' ? 'Coach voice turned off.' : 'Coach voice set to System.');
-          }}
+          onPress={() =>
+            chooseOption('Coach voice', VOICE_OPTS, getSetting('voice'), (next) => {
+              setSetting('voice', next);
+              toast(next === 'Off' ? 'Coach voice turned off.' : 'Coach voice set to System.');
+            })
+          }
         />
         <Row
           label="Daily commitment (minutes)"
           icon="flame"
           c={c}
           right={<Text style={styles.val}>{getSetting('commit')}</Text>}
-          onPress={() => {
-            const next = cycle('commit', [5, 10, 15]);
-            toast(`Daily commitment set to ${next} minutes.`);
-          }}
+          onPress={() =>
+            chooseOption(
+              'Daily commitment',
+              COMMIT_OPTS,
+              getSetting('commit'),
+              (next) => {
+                setSetting('commit', next);
+                toast(`Daily commitment set to ${next} minutes.`);
+              }
+            )
+          }
         />
         <Row
           label="Appearance"
           icon="sun"
           c={c}
           right={<Text style={styles.val}>{getSetting('appearance')}</Text>}
-          onPress={() => {
-            const next = cycle('appearance', APPEARANCE_OPTS);
-            applyAppearance(next);
-            toast(
-              next === 'Light'
-                ? 'Using light appearance.'
-                : next === 'Dark'
-                  ? 'Using dark appearance.'
-                  : 'Following system appearance.'
-            );
-          }}
+          onPress={() =>
+            chooseOption(
+              'Appearance',
+              APPEARANCE_OPTS,
+              getSetting('appearance'),
+              (next) => {
+                setSetting('appearance', next);
+                applyAppearance(next);
+                toast(
+                  next === 'Light'
+                    ? 'Using light appearance.'
+                    : next === 'Dark'
+                      ? 'Using dark appearance.'
+                      : 'Following system appearance.'
+                );
+              }
+            )
+          }
         />
         <Row
           label="Time zone"
@@ -297,9 +407,14 @@ export default function SettingsScreen() {
           c={c}
           right={<Text style={styles.val}>{getSetting('timezone')}</Text>}
           onPress={() => {
-            const zones = [deviceTimezone(), ...TIMEZONES.filter((z) => z !== deviceTimezone())];
-            const next = cycle('timezone', zones);
-            toast(`Time zone set to ${next}.`);
+            const zones = [
+              deviceTimezone(),
+              ...TIMEZONES.filter((z) => z !== deviceTimezone()),
+            ];
+            chooseOption('Time zone', zones, getSetting('timezone'), (next) => {
+              setSetting('timezone', next);
+              toast(`Time zone set to ${next}.`);
+            });
           }}
         />
         <Row
@@ -321,14 +436,21 @@ export default function SettingsScreen() {
           last
           c={c}
           right={<Text style={styles.val}>{getSetting('autodel')}</Text>}
-          onPress={() => {
-            const next = cycle('autodel', ['Keep', 'After 30 days', 'After 90 days']);
-            toast(
-              next === 'Keep'
-                ? 'Recordings will be kept on this device.'
-                : `Older recordings will be removed ${next.toLowerCase()}.`
-            );
-          }}
+          onPress={() =>
+            chooseOption(
+              'Auto-delete recordings',
+              AUTODEL_OPTS,
+              getSetting('autodel'),
+              (next) => {
+                setSetting('autodel', next);
+                toast(
+                  next === 'Keep'
+                    ? 'Recordings will be kept on this device.'
+                    : `Older recordings will be removed ${next.toLowerCase()}.`
+                );
+              }
+            )
+          }
         />
       </Sect>
 
@@ -354,10 +476,17 @@ export default function SettingsScreen() {
           icon="lock"
           c={c}
           right={<Text style={styles.val}>{getSetting('signin')} account</Text>}
-          onPress={() => {
-            const next = cycle('signin', ['Apple', 'Google', 'Email']);
-            toast(`Preferred sign-in method set to ${next}.`);
-          }}
+          onPress={() =>
+            chooseOption(
+              'Preferred sign-in method',
+              SIGNIN_OPTS,
+              getSetting('signin'),
+              (next) => {
+                setSetting('signin', next);
+                toast(`Preferred sign-in method set to ${next}.`);
+              }
+            )
+          }
         />
         <Row
           label="Edit name"
@@ -374,7 +503,7 @@ export default function SettingsScreen() {
               }}
               placeholder="Name"
               placeholderTextColor={c.soft}
-              style={styles.time}
+              style={styles.nameInput}
               accessibilityLabel="Edit name"
             />
           }
@@ -436,8 +565,9 @@ export default function SettingsScreen() {
                     try {
                       await authService.deleteAccount();
                       resetAll();
+                      signOut();
                       router.replace('/(onboarding)');
-                      toast('Account data deleted on this device.');
+                      toast('Your account has been deleted.');
                     } catch (err) {
                       toast(toUserMessage(err, 'Could not delete account'));
                     }
@@ -457,6 +587,43 @@ export default function SettingsScreen() {
           style={{ minHeight: 'auto' as unknown as number, padding: 0 }}
         />
       </View>
+
+      {showTimePicker && Platform.OS === 'android' ? (
+        <DateTimePicker
+          value={draftTime}
+          mode="time"
+          is24Hour
+          display="default"
+          presentation="dialog"
+          onValueChange={(_, date) => {
+            void confirmTimePicker(date);
+          }}
+          onDismiss={() => setShowTimePicker(false)}
+        />
+      ) : null}
+
+      <Modal
+        visible={showTimePicker && Platform.OS !== 'android'}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setShowTimePicker(false)}
+      >
+        <Pressable style={styles.pickerScrim} onPress={() => setShowTimePicker(false)}>
+          <Pressable style={styles.pickerSheet} onPress={(e) => e.stopPropagation()}>
+            <Text style={styles.pickerTitle}>Practice reminder time</Text>
+            <DateTimePicker
+              value={draftTime}
+              mode="time"
+              display="spinner"
+              onValueChange={(_, date) => setDraftTime(date)}
+            />
+            <View style={styles.pickerActions}>
+              <Button title="Cancel" variant="ghost" onPress={() => setShowTimePicker(false)} />
+              <Button title="Save" onPress={() => void confirmTimePicker(draftTime)} />
+            </View>
+          </Pressable>
+        </Pressable>
+      </Modal>
     </Screen>
   );
 }
@@ -501,6 +668,22 @@ function makeStyles(c: ThemeColors) {
       textAlign: 'right',
     },
     time: {
+      borderWidth: 1.5,
+      borderColor: c.line,
+      borderRadius: 12,
+      paddingHorizontal: 10,
+      paddingVertical: 7,
+      minWidth: 80,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    timeText: {
+      fontSize: FontSize.body,
+      textAlign: 'center',
+      color: c.text,
+      fontFamily: Fonts.regular,
+    },
+    nameInput: {
       fontSize: FontSize.body,
       borderWidth: 1.5,
       borderColor: c.line,
@@ -519,6 +702,31 @@ function makeStyles(c: ThemeColors) {
       borderTopColor: c.line,
       paddingTop: 14,
       marginTop: 8,
+    },
+    pickerScrim: {
+      flex: 1,
+      backgroundColor: 'rgba(11, 58, 91, 0.35)',
+      justifyContent: 'flex-end',
+    },
+    pickerSheet: {
+      backgroundColor: c.card,
+      borderTopLeftRadius: 22,
+      borderTopRightRadius: 22,
+      paddingHorizontal: 18,
+      paddingTop: 18,
+      paddingBottom: 28,
+      gap: 12,
+    },
+    pickerTitle: {
+      fontSize: FontSize.lg,
+      fontFamily: Fonts.extraBold,
+      color: c.text,
+      letterSpacing: -0.4,
+    },
+    pickerActions: {
+      flexDirection: 'row',
+      justifyContent: 'flex-end',
+      gap: 8,
     },
   });
 }

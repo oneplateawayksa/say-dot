@@ -28,6 +28,7 @@ import { GOAL_LIST, mainGoal } from '@/content/goals';
 import { dailyPrompt } from '@/lib/daily';
 import { toUserMessage } from '@/lib/errors';
 import { isSupabaseConfigured } from '@/lib/supabase';
+import { useAuth } from '@/providers/AuthProvider';
 import { authService, type AuthProvider } from '@/services/auth';
 import { subscriptionService } from '@/services/subscription';
 import { pullRemoteStateIntoStore, pushOnboardingToRemote } from '@/services/sync';
@@ -104,6 +105,7 @@ function StatCard({
 
 export default function OnboardingScreen() {
   const { toast } = useToast();
+  const { session } = useAuth();
   const step = useAppStore((s) => s.step);
   const goals = useAppStore((s) => s.goals);
   const days = useAppStore((s) => s.days);
@@ -127,23 +129,50 @@ export default function OnboardingScreen() {
   const setEditingSchedule = useAppStore((s) => s.setEditingSchedule);
 
   const onboarded = useAppStore((s) => s.onboarded);
+  const onboardingComplete = useAppStore((s) => s.onboardingComplete);
+  const member = useAppStore((s) => s.member);
   const [nameDraft, setNameDraft] = useState(name);
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [authLoading, setAuthLoading] = useState(false);
   const g = mainGoal(goals);
   const firstPrompt = dailyPrompt(goals, takes, shuffle, ownPrompts);
 
-  // Guarantee a visible onboarding step (never blank / never stuck at 0)
+  // Returning users never re-enter steps 1–10; first-timers stay on a valid step
   useEffect(() => {
     if (editingSchedule) return;
+
+    const n = Number(step);
+    if (onboardingComplete) {
+      if (!session) {
+        if (n !== 11) setStep(11);
+        return;
+      }
+      // Signed in but still needs membership — keep them on auth→paywall
+      if ((!onboarded || !member) && (n < 11 || n > 12)) {
+        setStep(12);
+      }
+      return;
+    }
+
     if (!onboarded) {
-      const n = Number(step);
       if (!Number.isFinite(n) || n < 1 || n > 12) setStep(1);
     }
-  }, [onboarded, editingSchedule, step, setStep]);
+  }, [
+    onboarded,
+    onboardingComplete,
+    member,
+    session,
+    editingSchedule,
+    step,
+    setStep,
+  ]);
 
   const safeStep = Math.min(12, Math.max(1, Number(step) || 1));
-  const back = () => setStep(Math.max(1, safeStep - 1));
+  const back = () => {
+    // After the tour is done, do not walk back into steps 1–10
+    if (onboardingComplete && safeStep <= 11) return;
+    setStep(Math.max(1, safeStep - 1));
+  };
   const next = (n: number) => setStep(n);
 
   const finishMembership = async () => {
@@ -193,8 +222,8 @@ export default function OnboardingScreen() {
   };
 
   const continueAuth = async (provider: AuthProvider) => {
-    const displayName = nameDraft.trim();
-    if (!displayName) {
+    const displayName = nameDraft.trim() || name.trim();
+    if (!onboardingComplete && !displayName) {
       toast('Add your first name to save your plan.');
       return;
     }
@@ -207,8 +236,8 @@ export default function OnboardingScreen() {
   };
 
   const continueEmailLogin = async (email: string, password: string) => {
-    const displayName = nameDraft.trim();
-    if (!displayName) {
+    const displayName = nameDraft.trim() || name.trim();
+    if (!onboardingComplete && !displayName) {
       toast('Add your first name to save your plan.');
       return;
     }
@@ -759,48 +788,61 @@ export default function OnboardingScreen() {
     );
   }
 
-  /* 11 · Save plan / auth */
+  /* 11 · Save plan (first time) / Welcome back login (returning) */
   if (safeStep === 11) {
+    const isReturning = onboardingComplete;
+
     return (
       <Screen>
-        <ObHead n={11} label="Save progress" />
-        <H1>Save your practice plan.</H1>
-        <View style={styles.planCard}>
-          <K dark>Focus</K>
-          <Text style={styles.planFocus}>
-            {goals.slice(0, 2).join(' · ') || 'Speaking with confidence'}
-          </Text>
-          <Text style={styles.planSub}>{g.focus}</Text>
-          <View style={{ gap: 8, marginTop: 4 }}>
-            <View style={styles.planCheckRow}>
-              <Icon name="check" color={Colors.teal} size={16} strokeWidth={3} />
-              <Text style={styles.planCheck}>
-                {len} minutes · {days.join(', ')} at {time}
+        <ObHead
+          n={11}
+          label={isReturning ? 'Welcome back' : 'Save progress'}
+        />
+        <H1>{isReturning ? 'Welcome back.' : 'Save your practice plan.'}</H1>
+        {!isReturning ? (
+          <>
+            <View style={styles.planCard}>
+              <K dark>Focus</K>
+              <Text style={styles.planFocus}>
+                {goals.slice(0, 2).join(' · ') || 'Speaking with confidence'}
               </Text>
+              <Text style={styles.planSub}>{g.focus}</Text>
+              <View style={{ gap: 8, marginTop: 4 }}>
+                <View style={styles.planCheckRow}>
+                  <Icon name="check" color={Colors.teal} size={16} strokeWidth={3} />
+                  <Text style={styles.planCheck}>
+                    {len} minutes · {days.join(', ')} at {time}
+                  </Text>
+                </View>
+                <View style={styles.planCheckRow}>
+                  <Icon name="check" color={Colors.teal} size={16} strokeWidth={3} />
+                  <Text style={styles.planCheck}>Starts with {firstPrompt.q}</Text>
+                </View>
+                <View style={styles.planCheckRow}>
+                  <Icon name="check" color={Colors.teal} size={16} strokeWidth={3} />
+                  <Text style={styles.planCheck}>
+                    Unlimited practice with membership
+                  </Text>
+                </View>
+              </View>
             </View>
-            <View style={styles.planCheckRow}>
-              <Icon name="check" color={Colors.teal} size={16} strokeWidth={3} />
-              <Text style={styles.planCheck}>Starts with {firstPrompt.q}</Text>
+            <View>
+              <Sm style={{ fontFamily: Fonts.semiBold, marginBottom: 6 }}>
+                Your first name
+              </Sm>
+              <TextInput
+                value={nameDraft}
+                onChangeText={setNameDraft}
+                placeholder="e.g. Alex"
+                placeholderTextColor={Colors.soft}
+                style={styles.nameInput}
+              />
             </View>
-            <View style={styles.planCheckRow}>
-              <Icon name="check" color={Colors.teal} size={16} strokeWidth={3} />
-              <Text style={styles.planCheck}>Unlimited practice with membership</Text>
-            </View>
-          </View>
-        </View>
-        <View>
-          <Sm style={{ fontFamily: Fonts.semiBold, marginBottom: 6 }}>
-            Your first name
-          </Sm>
-          <TextInput
-            value={nameDraft}
-            onChangeText={setNameDraft}
-            placeholder="e.g. Alex"
-            placeholderTextColor={Colors.soft}
-            style={styles.nameInput}
-          />
-        </View>
-        <Sm>Keep your plan and compare your recordings over time.</Sm>
+            <Sm>Keep your plan and compare your recordings over time.</Sm>
+          </>
+        ) : (
+          <P>Sign in to pick up your practice plan and recordings.</P>
+        )}
         <View style={{ flex: 1 }} />
         <Button
           title="Continue with Apple"
@@ -812,18 +854,29 @@ export default function OnboardingScreen() {
           variant="out"
           onPress={() => continueAuth('Google')}
         />
-        <Pressable
-          onPress={() => setAuthModalOpen(true)}
-          style={styles.loginLinkRow}
-        >
-          <Text style={styles.loginLinkText}>
-            Already have an account?{' '}
-            <Text style={styles.loginLink}>Login</Text>
-          </Text>
-        </Pressable>
-        <Button title="Back" variant="ghost" onPress={back} />
+        {isReturning ? (
+          <Button
+            title="Continue with Email"
+            variant="out"
+            onPress={() => setAuthModalOpen(true)}
+          />
+        ) : (
+          <Pressable
+            onPress={() => setAuthModalOpen(true)}
+            style={styles.loginLinkRow}
+          >
+            <Text style={styles.loginLinkText}>
+              Already have an account?{' '}
+              <Text style={styles.loginLink}>Login</Text>
+            </Text>
+          </Pressable>
+        )}
+        {!isReturning ? (
+          <Button title="Back" variant="ghost" onPress={back} />
+        ) : null}
         <EmailAuthModal
           visible={authModalOpen}
+          initialMode={isReturning ? 'login' : 'signup'}
           displayName={nameDraft}
           loading={authLoading}
           onClose={() => {

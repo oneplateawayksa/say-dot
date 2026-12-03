@@ -1,16 +1,8 @@
 import * as Notifications from 'expo-notifications';
 import { Platform } from 'react-native';
 
+import { registerAndSyncPushToken } from '@/lib/push';
 import type { DayName } from '@/types';
-
-Notifications.setNotificationHandler({
-  handleNotification: async () => ({
-    shouldShowBanner: true,
-    shouldShowList: true,
-    shouldPlaySound: false,
-    shouldSetBadge: false,
-  }),
-});
 
 const DAY_MAP: Record<DayName, number> = {
   Sun: 1,
@@ -22,7 +14,10 @@ const DAY_MAP: Record<DayName, number> = {
   Sat: 7,
 };
 
-/** Request permission and schedule local reminders (MVP — no server push). */
+/**
+ * Request permission, register the Expo/FCM push token, and schedule local
+ * weekly reminders as a reliable offline fallback.
+ */
 export async function setupPracticeReminders(
   days: DayName[],
   time: string,
@@ -35,6 +30,13 @@ export async function setupPracticeReminders(
     final = status;
   }
   if (final !== 'granted') return false;
+
+  // Register remote push (FCM via Expo) when a signed-in user is available.
+  try {
+    await registerAndSyncPushToken();
+  } catch (err) {
+    console.warn('[reminders] push registration failed', err);
+  }
 
   await Notifications.cancelAllScheduledNotificationsAsync();
 
@@ -49,6 +51,9 @@ export async function setupPracticeReminders(
         title: 'Say It Well',
         body,
         sound: Platform.OS === 'ios' ? 'default' : undefined,
+        ...(Platform.OS === 'android'
+          ? { channelId: 'practice-reminders' }
+          : {}),
       },
       trigger: {
         type: Notifications.SchedulableTriggerInputTypes.WEEKLY,

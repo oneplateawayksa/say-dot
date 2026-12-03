@@ -72,7 +72,7 @@ export default function RootLayout() {
   });
 
   useEffect(() => {
-    // Drop older persist keys so users land on onboarding after this update
+    // Drop pre-v4 persist keys only (current key sayitwell.v4 is kept)
     AsyncStorage.multiRemove([
       'sayitwell.v1',
       'sayitwell.v2',

@@ -1,0 +1,54 @@
+﻿{
+  "project_info": {
+    "project_number": "225706718969",
+    "project_id": "sayitwell",
+    "storage_bucket": "sayitwell.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:225706718969:android:808adeca4dde5ab68a9428",
+        "android_client_info": {
+          "package_name": "com.sayitwell.app"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "225706718969-d9cl8arh18psrmti2lqsmbc9ipdjr0n5.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.sayitwell.app",
+            "certificate_hash": "fae2f42b0c1a8d8a2df4a703d6af7727e9594369"
+          }
+        },
+        {
+          "client_id": "225706718969-9u1150g9ngmtch4013cm3tldho207l85.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCSjIYhgSEc8C6E0TVus--GSNbJH8tTLm8"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "225706718969-9u1150g9ngmtch4013cm3tldho207l85.apps.googleusercontent.com",
+              "client_type": 3
+            },
+            {
+              "client_id": "225706718969-md53aj8q3v9oa2e0b3a0rcfrmaieutnr.apps.googleusercontent.com",
+              "client_type": 2,
+              "ios_info": {
+                "bundle_id": "com.sayitwell.app"
+              }
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

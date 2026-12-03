@@ -9,6 +9,7 @@ export default function Index() {
   const { ready, configured, session } = useAuth();
   const hydrated = useAppStore((s) => s.hydrated);
   const onboarded = useAppStore((s) => s.onboarded);
+  const onboardingComplete = useAppStore((s) => s.onboardingComplete);
   const member = useAppStore((s) => s.member);
   const editingSchedule = useAppStore((s) => s.editingSchedule);
 
@@ -27,12 +28,17 @@ export default function Index() {
     );
   }
 
-  // When Supabase is configured, require a live session before the main app
+  // First launch: full 12-step onboarding tour
+  if (!onboardingComplete) {
+    return <Redirect href="/(onboarding)" />;
+  }
+
+  // Returning users without a session: auth screen (onboarding step 11)
   if (configured && !session) {
     return <Redirect href="/(onboarding)" />;
   }
 
-  // Always show onboarding until both plan save + membership are done
+  // Signed in but still need membership / schedule edit
   if (editingSchedule || !onboarded || !member) {
     return <Redirect href="/(onboarding)" />;
   }

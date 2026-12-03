@@ -67,7 +67,8 @@ Create a separate OAuth client set for each environment. Do not point the develo
    |-------|----------|-------|
    | Local Expo/`android/app` debug | `android/app/debug.keystore` | `5E:8F:16:06:2E:A3:CD:2C:4A:0D:54:78:76:BA:A6:F3:8C:AB:F6:25` |
    | Machine default debug | `~/.android/debug.keystore` | `FA:E2:F4:2B:0C:1A:8D:8A:2D:F4:A7:03:D6:AF:77:27:E9:59:43:69` |
-   | EAS / Play upload or app signing | Play Console → App integrity | *(add those SHA-1s too)* |
+   | EAS preview / internal (`eas build`) | EAS Android keystore | `4D:6C:5C:9A:17:3C:A4:94:DB:E1:6A:83:EF:0D:C3:29:B3:A3:22:E1` |
+   | Play upload or app signing | Play Console → App integrity | *(add those SHA-1s too)* |
 
 3. **iOS** client (optional until you ship iOS Google Sign-In)
    - Bundle ID: `com.sayitwell.app`
@@ -114,7 +115,41 @@ These links are registered as Android intent filters and iOS URL schemes for the
 
 Enable the Apple provider in each Supabase project with that environment’s Services ID / key. The app uses the browser OAuth flow (`signInWithOAuth`) and the same `auth/callback` redirect.
 
-## 3. Stripe
+## 3. Firebase Cloud Messaging (Android push)
+
+The Firebase project **sayitwell** (same Google Cloud project as Google Sign-In) backs Android remote push via Expo’s FCM V1 integration.
+
+### One-time console setup
+
+1. Firebase Console → Project settings → **General** → Android app `com.sayitwell.app` → download `google-services.json` into the repo root (already wired in `app.json`).
+2. Project settings → **Cloud Messaging** → enable **Firebase Cloud Messaging API (V1)**.
+3. Project settings → **Service accounts** → Generate new private key → save as `sayitwell-firebase-adminsdk.json` (gitignored).
+4. Upload that key to EAS:
+
+```bash
+npm run fcm:upload-credentials
+```
+
+Or Expo dashboard → Project → Credentials → Android → FCM V1 service account key.
+
+5. Rebuild the Android binary so `google-services.json` is embedded (`eas build -p android`).
+
+### App behaviour
+
+- On sign-in / reminder setup, the app requests notification permission, obtains an **Expo push token** (FCM under the hood on Android), and upserts it into `public.push_tokens`.
+- Local weekly reminders still schedule on-device as an offline fallback.
+- Edge Function `send-practice-reminders` sends remote pushes through the Expo Push API for users whose local `reminder_time` matches now (using `profiles.timezone`).
+
+```bash
+npx supabase db push
+npx supabase functions deploy send-practice-reminders --no-verify-jwt
+# Invoke with the service role key, e.g. from a cron every minute:
+curl -X POST "$SUPABASE_URL/functions/v1/send-practice-reminders" \
+  -H "Authorization: Bearer $SUPABASE_SERVICE_ROLE_KEY" \
+  -H "Content-Type: application/json"
+```
+
+## 4. Stripe
 
 Use **test mode** on the development Stripe account and **live mode** on the production account. Each Supabase project stores only its own secrets.
 
@@ -169,7 +204,7 @@ Events:
 
 Create the same `EXPO_PUBLIC_DEV_*` or `EXPO_PUBLIC_PROD_*` variables in the matching EAS environment (development or production). `eas.json` forces `EXPO_PUBLIC_APP_ENV` so a production build cannot select the development flag. The preview profile uses the development environment and development flag. Do not mark `EXPO_PUBLIC_` variables as secret visibility; EAS secrets are not inlined into the app. Do not create EAS variables for `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `SUPABASE_SERVICE_ROLE_KEY`, or the Google client secret.
 
-## 4. Database schema (relationships)
+## 5. Database schema (relationships)
 
 ```text
 auth.users
@@ -191,7 +226,7 @@ Storage:
 - `take-audio` (private)
 - `report-attachments` (private)
 
-## 5. Screens connected
+## 6. Screens connected
 
 | Screen | Backend behaviour |
 |--------|-------------------|
@@ -203,9 +238,9 @@ Storage:
 | Plan / Settings | Practice plan + profile settings |
 | Report | `reports` |
 | Membership manage | Stripe Customer Portal |
-| Sign out / Delete | Auth sign-out; deletes user rows |
+| Sign out / Delete | Sign out clears session; Delete account calls `delete-account` Edge Function (storage + `auth.admin.deleteUser`, cascading profile data) |
 
-## 6. App deep links
+## 7. App deep links
 
 The scheme is chosen by `EXPO_PUBLIC_APP_ENV` (`app.config.js`), not hardcoded in screens.
 
@@ -217,14 +252,14 @@ The scheme is chosen by `EXPO_PUBLIC_APP_ENV` (`app.config.js`), not hardcoded i
 
 Stripe cannot redirect straight to a custom scheme. Checkout uses `https://<project>.supabase.co/functions/v1/stripe-return?to=<deep link>`, and that page opens the app. Android intent filters and the iOS URL scheme for the active environment handle delivery when the app is open, backgrounded, or closed.
 
-## 7. Security notes
+## 8. Security notes
 
 - The app only embeds public values: Supabase URL, anon/publishable key, and Google client IDs. `app.config.js` refuses to embed `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_AUTH_EXTERNAL_GOOGLE_SECRET`, or `OPENAI_API_KEY`.
 - Do not put those secrets in `EXPO_PUBLIC_` variables. They stay in Supabase Edge Function secrets.
 - RLS is enabled on every user table.
 - Never commit `.env` or service-role keys.
 
-## 8. Local verification checklist
+## 9. Local verification checklist
 
 - [ ] `.env` has `EXPO_PUBLIC_APP_ENV=development` and the `EXPO_PUBLIC_DEV_*` values; Expo was restarted
 - [ ] `node scripts/verify-env-config.js` passes
@@ -245,9 +280,14 @@ Stripe cannot redirect straight to a custom scheme. Checkout uses `https://<proj
 - [ ] A production build (`EXPO_PUBLIC_APP_ENV=production`) uses the production Supabase URL, `saydot`, and `com.sayitwell.app`, and does not contain the development keys
 - [ ] Sign out clears session; protected gate returns to onboarding when needed
 
-## 9. Remaining / out of scope for this pass
+## 10. Remaining / out of scope for this pass
 
 - OpenAI STT + grammar: deploy `transcribe-audio` and set `OPENAI_API_KEY` as an Edge Function secret
 - OpenAI R.O.O.M. scoring still uses on-device heuristics (`feedbackService`)
-- Full auth.users hard-delete requires a privileged admin Edge Function
 - App Store IAP / RevenueCat not wired (Stripe Checkout used per product request). For iOS App Store distribution of digital subscriptions, Apple usually requires IAP — plan a RevenueCat path before store release.
+
+Deploy `delete-account` after pulling this change:
+
+```bash
+npx supabase functions deploy delete-account
+```

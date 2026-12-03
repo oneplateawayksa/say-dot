@@ -73,6 +73,8 @@ export type AppSettings = {
 
 export type PersistedState = {
   onboarded: boolean;
+  /** Device-level: 12-step tour finished; survives logout/restarts. */
+  onboardingComplete: boolean;
   step: number;
   goals: GoalName[];
   days: DayName[];

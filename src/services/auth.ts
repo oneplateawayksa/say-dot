@@ -17,6 +17,7 @@ import {
   mapGoogleSignInError,
   requireGoogleWebClientId,
 } from '@/lib/google-auth';
+import { removePushTokenFromSupabase } from '@/lib/push';
 import { getSupabase, isSupabaseConfigured } from '@/lib/supabase';
 
 WebBrowser.maybeCompleteAuthSession();
@@ -555,6 +556,11 @@ export const supabaseAuth: AuthService = {
   async signOut() {
     requireConfigured();
     await clearNativeGoogleSession();
+    try {
+      await removePushTokenFromSupabase();
+    } catch {
+      // Best-effort; continue sign-out even if push cleanup fails.
+    }
     const { error } = await getSupabase().auth.signOut();
     if (error) throw fromSupabaseError(error, 'Could not sign out');
   },
@@ -588,36 +594,32 @@ export const supabaseAuth: AuthService = {
     const user = (await supabase.auth.getUser()).data.user;
     if (!user) throw new AppError('Not signed in', 'not_authenticated');
 
-    const { error: takesErr } = await supabase
-      .from('takes')
-      .delete()
-      .eq('user_id', user.id);
-    if (takesErr) throw fromSupabaseError(takesErr, 'Could not delete takes');
-
-    const { error: promptsErr } = await supabase
-      .from('own_prompts')
-      .delete()
-      .eq('user_id', user.id);
-    if (promptsErr) {
-      throw fromSupabaseError(promptsErr, 'Could not delete prompts');
+    try {
+      await removePushTokenFromSupabase();
+    } catch {
+      // Best-effort; account deletion continues even if push cleanup fails.
     }
 
-    const { error: reportsErr } = await supabase
-      .from('reports')
-      .delete()
-      .eq('user_id', user.id);
-    if (reportsErr) {
-      throw fromSupabaseError(reportsErr, 'Could not delete reports');
+    const { data, error } = await supabase.functions.invoke('delete-account', {
+      body: {},
+    });
+    const payload = data as { ok?: boolean; error?: string } | null;
+    const { message } = await readFunctionsError(error, data);
+    if (payload?.error || error) {
+      throw new AppError(
+        payload?.error || message || 'Could not delete account',
+        'delete_account_failed',
+        error
+      );
     }
-
-    const { error: goalsErr } = await supabase
-      .from('user_goals')
-      .delete()
-      .eq('user_id', user.id);
-    if (goalsErr) throw fromSupabaseError(goalsErr, 'Could not delete goals');
 
     await clearNativeGoogleSession();
-    await supabase.auth.signOut();
+    // User row is already gone; local sign-out clears the device session.
+    try {
+      await supabase.auth.signOut({ scope: 'local' });
+    } catch {
+      // Ignore — auth user may already be deleted server-side.
+    }
   },
 };
 

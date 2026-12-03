@@ -35,6 +35,8 @@ const expo = {
   android: {
     ...appJson.expo.android,
     package: publicEnv.androidPackage,
+    googleServicesFile:
+      appJson.expo.android?.googleServicesFile || './google-services.json',
     intentFilters: [
       {
         action: 'VIEW',
