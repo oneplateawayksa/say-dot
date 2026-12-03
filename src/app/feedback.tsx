@@ -1,5 +1,6 @@
+import { createAudioPlayer, type AudioPlayer } from 'expo-audio';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import * as Speech from 'expo-speech';
 
@@ -17,6 +18,11 @@ import { Brand, Fonts, type ThemeColors } from '@/constants/theme';
 import { useThemeColors } from '@/hooks/use-theme';
 import { getPrompt } from '@/content/prompts';
 import { fmtTime } from '@/lib/daily';
+import {
+  createSignedMediaUrl,
+  isLocalMediaUri,
+  isStorageObjectPath,
+} from '@/services/media';
 import { useAppStore } from '@/store/app-store';
 
 export default function FeedbackScreen() {
@@ -29,6 +35,9 @@ export default function FeedbackScreen() {
   const getSetting = useAppStore((s) => s.getSetting);
   const [openDelivery, setOpenDelivery] = useState(false);
   const [openModel, setOpenModel] = useState(false);
+  const [playUrl, setPlayUrl] = useState<string | null>(null);
+  const [playing, setPlaying] = useState(false);
+  const playerRef = useRef<AudioPlayer | null>(null);
 
   const t = useMemo(() => takes.find((x) => x.id === id), [takes, id]);
   const p = useMemo(
@@ -41,6 +50,37 @@ export default function FeedbackScreen() {
       .filter((x) => x.pid === t.pid && x.ts < t.ts && !x.baseline)
       .slice(-1)[0];
   }, [takes, t]);
+
+  useEffect(() => {
+    let cancelled = false;
+    async function resolveAudio() {
+      if (!t?.audioUri) {
+        setPlayUrl(null);
+        return;
+      }
+      if (isLocalMediaUri(t.audioUri)) {
+        setPlayUrl(t.audioUri);
+        return;
+      }
+      if (isStorageObjectPath(t.audioUri)) {
+        const signed = await createSignedMediaUrl('take-audio', t.audioUri);
+        if (!cancelled) setPlayUrl(signed);
+        return;
+      }
+      if (!cancelled) setPlayUrl(null);
+    }
+    void resolveAudio();
+    return () => {
+      cancelled = true;
+      try {
+        playerRef.current?.remove();
+      } catch {
+        // ignore
+      }
+      playerRef.current = null;
+      setPlaying(false);
+    };
+  }, [t?.audioUri]);
 
   if (!t || !p) {
     return (
@@ -62,6 +102,28 @@ export default function FeedbackScreen() {
     }
     Speech.stop();
     Speech.speak(`${t.headline} ${t.tip}`, { language: 'en-GB', rate: 1 });
+  };
+
+  const playRecording = () => {
+    if (!playUrl) {
+      toast('No recording is available for this take.');
+      return;
+    }
+    try {
+      playerRef.current?.remove();
+    } catch {
+      // ignore
+    }
+    const player = createAudioPlayer({ uri: playUrl });
+    playerRef.current = player;
+    player.play();
+    setPlaying(true);
+    const sub = player.addListener('playbackStatusUpdate', (status) => {
+      if (status.didJustFinish) {
+        setPlaying(false);
+        sub.remove();
+      }
+    });
   };
 
   return (
@@ -119,9 +181,18 @@ export default function FeedbackScreen() {
         </Text>
       </Card>
 
-      <Sm style={{ fontSize: 12 }}>
-        Audio playback is available for recordings made in this session.
-      </Sm>
+      {playUrl ? (
+        <Button
+          title={playing ? 'Playing recording…' : 'Play recording'}
+          variant="out"
+          onPress={playRecording}
+          disabled={playing}
+        />
+      ) : (
+        <Sm style={{ fontSize: 12 }}>
+          No saved recording for this take (typed or sample answers have no audio).
+        </Sm>
+      )}
 
       <Card>
         <K style={{ marginBottom: 8 }}>What you said</K>

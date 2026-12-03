@@ -178,7 +178,7 @@ export default function ProfileScreen() {
       </Pressable>
 
       <Sm style={{ fontSize: FontSize.sm }}>
-        Say It Well · v1 prototype. Progress is stored on this device only.
+        Say It Well · progress and practice sync to your account when signed in.
       </Sm>
     </Screen>
   );

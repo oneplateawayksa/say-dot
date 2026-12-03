@@ -4,15 +4,17 @@ import { getSupabase, isSupabaseConfigured } from '@/lib/supabase';
 import {
   fetchProfileBundle,
   markOnboarded,
+  replaceUserGoals,
   updatePracticePlan,
   updateProfileSettings,
   upsertOnboardingProfile,
 } from '@/services/profile';
 import {
   deleteAllTakes,
+  listAllTakes,
   listOwnPrompts,
   listReports,
-  listTakes,
+  purgeExpiredTakesRemote,
   saveOwnPrompt,
   saveReport,
   saveTake,
@@ -57,9 +59,12 @@ export async function pullRemoteStateIntoStore(): Promise<boolean> {
   const userId = await optionalUserId();
   if (!userId) return false;
 
+  // Honour server-side retention before pulling history.
+  await purgeExpiredTakesRemote();
+
   const bundle = await fetchProfileBundle(userId);
   const [takes, ownPrompts, reports] = await Promise.all([
-    listTakes(userId, { limit: 200 }),
+    listAllTakes(userId),
     listOwnPrompts(userId),
     listReports(userId),
   ]);
@@ -125,9 +130,15 @@ export async function completeOnboardingRemote(): Promise<void> {
   await markOnboarded(userId);
 }
 
-export async function syncTake(take: Take): Promise<void> {
+export async function syncTake(take: Take): Promise<string | null> {
   const userId = await requireSignedInUserId();
-  await saveTake(userId, take);
+  return saveTake(userId, take);
+}
+
+export async function syncGoals(goals: GoalName[]): Promise<void> {
+  const userId = await optionalUserId();
+  if (!userId) return;
+  await replaceUserGoals(goals);
 }
 
 export async function syncClearTakes(): Promise<void> {
@@ -172,4 +183,10 @@ export async function syncPracticePlan(patch: {
   const userId = await optionalUserId();
   if (!userId) return;
   await updatePracticePlan(userId, patch);
+}
+
+export async function syncPurgeExpiredTakes(): Promise<void> {
+  const userId = await optionalUserId();
+  if (!userId) return;
+  await purgeExpiredTakesRemote();
 }

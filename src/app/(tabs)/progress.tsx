@@ -1,4 +1,5 @@
 import { router } from 'expo-router';
+import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { ColorTranscript } from '@/components/room/ColorTranscript';
@@ -11,7 +12,11 @@ import { STEPS, TIPS, band, overall } from '@/constants/room';
 import { Brand, Fonts, type ThemeColors } from '@/constants/theme';
 import { useThemeColors } from '@/hooks/use-theme';
 import { getPrompt } from '@/content/prompts';
-import { fmtTime, streak } from '@/lib/daily';
+import { fmtTime, streak, streakFromDates } from '@/lib/daily';
+import {
+  fetchProgressSummary,
+  type ProgressSummary,
+} from '@/services/takes';
 import { useAppStore } from '@/store/app-store';
 
 export default function ProgressScreen() {
@@ -19,18 +24,42 @@ export default function ProgressScreen() {
   const styles = makeStyles(c);
   const takes = useAppStore((s) => s.takes);
   const ownPrompts = useAppStore((s) => s.ownPrompts);
-  const st = streak(takes);
-  const avg = takes.length
-    ? Math.round(takes.reduce((s, t) => s + t.secs, 0) / takes.length)
-    : 0;
+  const [remote, setRemote] = useState<ProgressSummary | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    void fetchProgressSummary()
+      .then((summary) => {
+        if (!cancelled) setRemote(summary);
+      })
+      .catch(() => {
+        if (!cancelled) setRemote(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [takes.length]);
+
+  const st = remote?.recorded_dates?.length
+    ? streakFromDates(remote.recorded_dates)
+    : streak(takes);
+
+  const takeCount = remote?.take_count ?? takes.length;
+  const avg =
+    remote?.avg_duration_secs ??
+    (takes.length
+      ? Math.round(takes.reduce((s, t) => s + t.secs, 0) / takes.length)
+      : 0);
   const last10 = takes.slice(-10);
   const strengths = STEPS.map((s) => ({
     s,
-    v: last10.length
-      ? +(
-          last10.reduce((a, t) => a + t.scores[s.key], 0) / last10.length
-        ).toFixed(1)
-      : 0,
+    v: remote?.room_averages
+      ? Number(remote.room_averages[s.key] ?? 0)
+      : last10.length
+        ? +(
+            last10.reduce((a, t) => a + t.scores[s.key], 0) / last10.length
+          ).toFixed(1)
+        : 0,
   }));
   const weakest = strengths.reduce((a, b) => (b.v < a.v ? b : a));
 
@@ -48,10 +77,10 @@ export default function ProgressScreen() {
   const weekTotal = days.reduce((a, d) => a + d.v, 0);
   const base = takes[0];
 
-  let scoreNow: number | null = null;
-  let firstAvg: number | null = null;
-  let recentCount = 0;
-  if (takes.length) {
+  let scoreNow: number | null = remote?.recent_overall ?? null;
+  let firstAvg: number | null = remote?.first_overall ?? null;
+  let recentCount = remote?.recent_count ?? 0;
+  if (scoreNow == null && takes.length) {
     const recent = takes.slice(-5);
     const firstF = takes.slice(0, Math.min(5, takes.length));
     recentCount = recent.length;
@@ -65,7 +94,7 @@ export default function ProgressScreen() {
 
   const stats: [string | number, string, string][] = [
     [st, 'day streak', Brand.coral],
-    [takes.length, 'takes', c.text],
+    [takeCount, 'takes', c.text],
     [fmtTime(avg), 'avg answer', Brand.teal],
   ];
 

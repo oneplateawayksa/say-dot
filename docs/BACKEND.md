@@ -215,15 +215,22 @@ auth.users
         ├── transactions (1:n)
         ├── own_prompts (1:n)
         ├── takes (1:n)
-        └── reports (1:n)
+        ├── reports (1:n)
+        └── push_tokens (1:n)
 ```
 
 All user tables have RLS: users only access their own rows. Subscription/transaction writes happen from the service role in webhooks.
 
+RPCs (authenticated, security invoker):
+
+- `user_progress_summary()` — take counts, streak dates, R.O.O.M. averages
+- `purge_expired_takes()` — applies `profiles.autodel_policy` and returns storage paths to delete
+- `replace_user_goals(p_goals)` — atomic goal replace for live sync
+
 Storage:
 
 - `avatars` (public read)
-- `take-audio` (private)
+- `take-audio` (private) — take recordings upload under `{user_id}/{take_id}.*`
 - `report-attachments` (private)
 
 ## 6. Screens connected

@@ -261,6 +261,18 @@ export type Database = {
         Args: { uid?: string };
         Returns: boolean;
       };
+      user_progress_summary: {
+        Args: Record<string, never>;
+        Returns: Json;
+      };
+      purge_expired_takes: {
+        Args: Record<string, never>;
+        Returns: Json;
+      };
+      replace_user_goals: {
+        Args: { p_goals: string[] };
+        Returns: undefined;
+      };
     };
     Enums: Record<string, never>;
     CompositeTypes: Record<string, never>;

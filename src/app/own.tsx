@@ -58,7 +58,7 @@ export default function OwnSituationScreen() {
       ],
       model: `Lead with what you want ${who.toLowerCase()} to agree to. Give one reason and one example. Say it plainly, then finish by asking for the next step.`,
     };
-    addOwnPrompt(prompt);
+    addOwnPrompt(prompt, who);
     router.push({ pathname: '/prepare', params: { pid: id } });
   }
 

@@ -19,11 +19,11 @@ function remote(fn: (m: typeof import('@/services/sync')) => Promise<void> | voi
     .catch((err) => console.warn('[sync]', err));
 }
 
-async function remoteAwait(
-  fn: (m: typeof import('@/services/sync')) => Promise<void>
-) {
+async function remoteAwait<T>(
+  fn: (m: typeof import('@/services/sync')) => Promise<T>
+): Promise<T> {
   const m = await import('@/services/sync');
-  await fn(m);
+  return fn(m);
 }
 
 export function deviceTimezone(): string {
@@ -77,7 +77,7 @@ type AppStore = PersistedState & {
   bumpShuffle: () => void;
   addTake: (t: Take) => Promise<void>;
   clearTakes: () => void;
-  addOwnPrompt: (p: Prompt) => void;
+  addOwnPrompt: (p: Prompt, audience?: string) => void;
   addReport: (r: Report) => Promise<void>;
   setSetting: <K extends keyof AppSettings>(k: K, v: AppSettings[K]) => void;
   getSetting: <K extends keyof AppSettings>(k: K) => AppSettings[K];
@@ -140,11 +140,13 @@ export const useAppStore = create<AppStore>()(
       setEditingSchedule: (v) => set({ editingSchedule: v }),
       setStep: (n) => set({ step: n }),
       toggleGoal: (g) =>
-        set((s) => ({
-          goals: s.goals.includes(g)
+        set((s) => {
+          const goals = s.goals.includes(g)
             ? s.goals.filter((x) => x !== g)
-            : [...s.goals, g],
-        })),
+            : [...s.goals, g];
+          remote((m) => m.syncGoals(goals as GoalName[]));
+          return { goals };
+        }),
       toggleDay: (d) => {
         set((s) => {
           const days = s.days.includes(d)
@@ -190,15 +192,22 @@ export const useAppStore = create<AppStore>()(
             (s.settings.autodel as AppSettings['autodel']) ?? SET_DEF.autodel;
           return { takes: applyAutoDelete([...s.takes, t], policy) };
         });
-        await remoteAwait((m) => m.syncTake(t));
+        const remotePath = await remoteAwait((m) => m.syncTake(t));
+        if (remotePath && remotePath !== t.audioUri) {
+          set((s) => ({
+            takes: s.takes.map((row) =>
+              row.id === t.id ? { ...row, audioUri: remotePath } : row
+            ),
+          }));
+        }
       },
       clearTakes: () => {
         set({ takes: [] });
         remote((m) => m.syncClearTakes());
       },
-      addOwnPrompt: (p) => {
+      addOwnPrompt: (p, audience) => {
         set((s) => ({ ownPrompts: [...s.ownPrompts, p] }));
-        remote((m) => m.syncOwnPrompt(p));
+        remote((m) => m.syncOwnPrompt(p, audience));
       },
       addReport: async (r) => {
         set((s) => ({ reports: [...s.reports, r] }));
@@ -215,6 +224,7 @@ export const useAppStore = create<AppStore>()(
               s.takes,
               v as AppSettings['autodel']
             );
+            remote((m) => m.syncPurgeExpiredTakes());
           }
           remote((m) =>
             m.syncSettingsPatch({ [k]: v } as Partial<AppSettings>)
@@ -232,13 +242,15 @@ export const useAppStore = create<AppStore>()(
         set({ tipsDismissed: true });
         remote((m) => m.syncSettingsPatch({ tipsDismissed: true }));
       },
-      pruneTakes: () =>
+      pruneTakes: () => {
         set((s) => ({
           takes: applyAutoDelete(
             s.takes,
             (s.settings.autodel as AppSettings['autodel']) ?? SET_DEF.autodel
           ),
-        })),
+        }));
+        remote((m) => m.syncPurgeExpiredTakes());
+      },
       resetAll: () => set({ ...defaults, hydrated: true }),
       // Keep onboardingComplete so logout never restarts the 12-step tour
       signOut: () =>

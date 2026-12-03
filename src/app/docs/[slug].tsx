@@ -68,15 +68,15 @@ const PRIVACY = [
   },
   {
     heading: 'Where it is stored',
-    body: 'In the current build, progress, recordings, and settings are stored on your device. If cloud features (account sync, speech recognition, or AI scoring) are enabled later, data needed for those features may be processed by trusted providers under contracts that protect your information.',
+    body: 'When you are signed in, profile, goals, practice plan, takes, scores, reports, and settings sync to your Say It Well account (hosted on Supabase). A local cache on your device keeps the app usable offline. Speech transcription and membership billing may be processed by trusted providers under contracts that protect your information.',
   },
   {
     heading: 'Microphone and speech',
-    body: 'The microphone is used only when you choose to record a practice take. Speech recognition (when available) may produce a live or post-recording transcript so you can review what you said. You can practise with typed or sample input if you prefer not to record.',
+    body: 'The microphone is used only when you choose to record a practice take. Speech recognition (when available) may produce a live or post-recording transcript so you can review what you said. Audio may be uploaded to your private account storage so you can replay takes after reinstalling. You can practise with typed or sample input if you prefer not to record.',
   },
   {
     heading: 'Retention',
-    body: 'You control how long recordings stay on your device via Auto-delete recordings in Settings (Keep, After 30 days, or After 90 days). You can also delete all recordings or reset the app from Profile or Settings.',
+    body: 'You control how long recordings are kept via Auto-delete recordings in Settings (Keep, After 30 days, or After 90 days). That policy applies on-device and to synced account data. You can also delete all recordings or delete your account from Profile or Settings.',
   },
   {
     heading: 'Sharing',

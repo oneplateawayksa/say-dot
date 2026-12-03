@@ -90,22 +90,7 @@ export async function upsertOnboardingProfile(input: {
   });
   if (profileErr) throw fromSupabaseError(profileErr, 'Could not save profile');
 
-  const { error: delGoalsErr } = await supabase
-    .from('user_goals')
-    .delete()
-    .eq('user_id', userId);
-  if (delGoalsErr) throw fromSupabaseError(delGoalsErr, 'Could not reset goals');
-
-  if (goals.length) {
-    const { error: goalsErr } = await supabase.from('user_goals').insert(
-      goals.map((goal_name, sort_order) => ({
-        user_id: userId,
-        goal_name,
-        sort_order,
-      }))
-    );
-    if (goalsErr) throw fromSupabaseError(goalsErr, 'Could not save goals');
-  }
+  await replaceUserGoals(goals);
 
   const { error: planErr } = await supabase.from('practice_plans').upsert({
     user_id: userId,
@@ -156,4 +141,35 @@ export async function markOnboarded(userId: string) {
     .update({ onboarded: true })
     .eq('id', userId);
   if (error) throw fromSupabaseError(error, 'Could not complete onboarding');
+}
+
+export async function replaceUserGoals(goals: GoalName[]) {
+  const supabase = getSupabase();
+  const { error } = await supabase.rpc('replace_user_goals', {
+    p_goals: goals,
+  });
+  if (!error) return;
+
+  // Fallback before the persistence migration is applied on the project.
+  const {
+    data: { session },
+  } = await supabase.auth.getSession();
+  const userId = session?.user?.id;
+  if (!userId) throw fromSupabaseError(error, 'Could not save goals');
+
+  const { error: delErr } = await supabase
+    .from('user_goals')
+    .delete()
+    .eq('user_id', userId);
+  if (delErr) throw fromSupabaseError(delErr, 'Could not reset goals');
+
+  if (!goals.length) return;
+  const { error: insertErr } = await supabase.from('user_goals').insert(
+    goals.map((goal_name, sort_order) => ({
+      user_id: userId,
+      goal_name,
+      sort_order,
+    }))
+  );
+  if (insertErr) throw fromSupabaseError(insertErr, 'Could not save goals');
 }

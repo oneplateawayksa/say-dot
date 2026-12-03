@@ -10,8 +10,8 @@ export function fmtTime(s: number) {
   return `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 }
 
-export function streak(takes: Take[]) {
-  const days = new Set(takes.map((t) => t.date));
+export function streakFromDates(dates: Iterable<string>) {
+  const days = new Set(dates);
   let n = 0;
   const d = new Date();
   if (!days.has(todayISO())) d.setDate(d.getDate() - 1);
@@ -20,6 +20,10 @@ export function streak(takes: Take[]) {
     d.setDate(d.getDate() - 1);
   }
   return n;
+}
+
+export function streak(takes: Take[]) {
+  return streakFromDates(takes.map((t) => t.date));
 }
 
 export function dailyPrompt(

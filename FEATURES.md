@@ -45,8 +45,10 @@ Mapped to Product Spec §5 / §13. Status: **done** for this local/mock build.
 | Schema + RLS + storage migrations | done |
 | Auth (Google/Apple OAuth, email OTP) | done (needs project keys) |
 | Profile / goals / plan / takes / reports sync | done |
+| Take audio upload to Storage + signed playback | done |
+| Live goal sync + progress summary RPC + auto-delete purge | done |
 | Stripe Checkout + webhooks + portal | done (needs Stripe secrets) |
-| Deepgram STT / OpenAI scoring | deferred |
+| Deepgram STT / OpenAI scoring | deferred (on-device heuristics + OpenAI STT edge function) |
 | App Store IAP / RevenueCat | deferred (see docs/BACKEND.md) |
 
 Setup: `docs/BACKEND.md`
