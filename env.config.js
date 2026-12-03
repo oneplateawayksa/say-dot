@@ -208,6 +208,8 @@ function isAllowedDeepLink(target) {
     }
   }
   if (!value || /[\s\\]/.test(value)) return false;
+  // Linking.createURL sometimes emits scheme:///path — normalize before parse.
+  value = value.replace(/^([a-z][a-z0-9+.-]*):\/{3,}/i, '$1://');
 
   let protocol = '';
   let hostname = '';

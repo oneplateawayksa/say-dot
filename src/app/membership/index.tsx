@@ -81,11 +81,15 @@ export default function MembershipScreen() {
             }
             onPress={async () => {
               try {
-                await subscriptionService.startTrialOrSubscribe(plan);
+                const result = await subscriptionService.startTrialOrSubscribe(plan);
                 await pullRemoteStateIntoStore();
                 setOnboarded(true);
                 setMember(true);
-                toast('Welcome to Say It Well');
+                toast(
+                  result.pending
+                    ? 'Payment received — activating membership…'
+                    : 'Welcome to Say It Well'
+                );
                 router.replace('/(tabs)/studio');
               } catch (err) {
                 toast(toUserMessage(err, 'Checkout failed'));

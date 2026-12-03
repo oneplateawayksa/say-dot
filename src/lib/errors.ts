@@ -12,8 +12,19 @@ export class AppError extends Error {
 
 export function toUserMessage(err: unknown, fallback = 'Something went wrong'): string {
   if (err instanceof AppError) return err.message;
-  if (err instanceof Error && err.message) return err.message;
-  if (typeof err === 'string') return err;
+
+  const raw =
+    err instanceof Error
+      ? err.message
+      : typeof err === 'string'
+        ? err
+        : '';
+
+  if (/SecureStore|Keystore|keychain|encrypt the value|decrypt the value/i.test(raw)) {
+    return 'Could not save your sign-in on this device. Close the app fully and try again, or clear Expo Go storage for Say It Well.';
+  }
+
+  if (raw) return raw;
   return fallback;
 }
 

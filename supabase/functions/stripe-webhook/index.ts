@@ -1,5 +1,5 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.1';
-import Stripe from 'https://esm.sh/stripe@17.7.0?target=deno';
+import Stripe from 'https://esm.sh/stripe@17.7.0?target=denonext';
 
 const stripe = new Stripe(Deno.env.get('STRIPE_SECRET_KEY')!, {
   apiVersion: '2024-11-20.acacia',
@@ -12,6 +12,7 @@ Deno.serve(async (req) => {
   const signature = req.headers.get('Stripe-Signature');
   const webhookSecret = Deno.env.get('STRIPE_WEBHOOK_SECRET');
   if (!signature || !webhookSecret) {
+    console.error('[stripe-webhook] misconfigured: missing signature or secret');
     return new Response('Webhook misconfigured', { status: 400 });
   }
 
@@ -27,8 +28,15 @@ Deno.serve(async (req) => {
     );
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Invalid signature';
+    console.error('[stripe-webhook] signature verification failed', message);
     return new Response(message, { status: 400 });
   }
+
+  console.log('[stripe-webhook] event received', {
+    id: event.id,
+    type: event.type,
+    livemode: event.livemode,
+  });
 
   const supabase = createClient(
     Deno.env.get('SUPABASE_URL')!,
@@ -41,7 +49,7 @@ Deno.serve(async (req) => {
     plan: 'year' | 'month'
   ) {
     const priceId = sub.items.data[0]?.price?.id ?? null;
-    await supabase.from('subscriptions').upsert(
+    const { error } = await supabase.from('subscriptions').upsert(
       {
         user_id: userId,
         plan,
@@ -62,6 +70,16 @@ Deno.serve(async (req) => {
       },
       { onConflict: 'stripe_subscription_id' }
     );
+    if (error) {
+      console.error('[stripe-webhook] subscription upsert failed', error);
+      throw error;
+    }
+    console.log('[stripe-webhook] subscription upserted', {
+      userId,
+      subscriptionId: sub.id,
+      status: sub.status,
+      plan,
+    });
   }
 
   try {
@@ -72,9 +90,19 @@ Deno.serve(async (req) => {
         const plan = (session.metadata?.plan === 'month' ? 'month' : 'year') as
           | 'year'
           | 'month';
-        if (!userId) break;
+        console.log('[stripe-webhook] checkout.session.completed', {
+          sessionId: session.id,
+          userId,
+          plan,
+          paymentStatus: session.payment_status,
+          mode: session.mode,
+        });
+        if (!userId) {
+          console.warn('[stripe-webhook] missing supabase_user_id on session');
+          break;
+        }
 
-        await supabase.from('transactions').upsert(
+        const { error: txError } = await supabase.from('transactions').upsert(
           {
             user_id: userId,
             stripe_checkout_session_id: session.id,
@@ -90,6 +118,10 @@ Deno.serve(async (req) => {
           },
           { onConflict: 'stripe_checkout_session_id' }
         );
+        if (txError) {
+          console.error('[stripe-webhook] transaction upsert failed', txError);
+          throw txError;
+        }
 
         if (session.subscription) {
           const sub = await stripe.subscriptions.retrieve(
@@ -105,6 +137,21 @@ Deno.serve(async (req) => {
         break;
       }
 
+      case 'checkout.session.expired': {
+        const session = event.data.object as Stripe.Checkout.Session;
+        console.log('[stripe-webhook] checkout.session.expired', {
+          sessionId: session.id,
+        });
+        if (session.id) {
+          await supabase
+            .from('transactions')
+            .update({ status: 'canceled', raw: session as unknown as Record<string, unknown> })
+            .eq('stripe_checkout_session_id', session.id)
+            .eq('status', 'pending');
+        }
+        break;
+      }
+
       case 'customer.subscription.updated':
       case 'customer.subscription.deleted': {
         const sub = event.data.object as Stripe.Subscription;
@@ -117,7 +164,12 @@ Deno.serve(async (req) => {
               .eq('stripe_customer_id', String(sub.customer))
               .maybeSingle()
           ).data?.id;
-        if (!userId) break;
+        if (!userId) {
+          console.warn('[stripe-webhook] subscription event missing user', {
+            subscriptionId: sub.id,
+          });
+          break;
+        }
         const plan = (sub.metadata?.plan === 'month' ? 'month' : 'year') as
           | 'year'
           | 'month';
@@ -134,9 +186,17 @@ Deno.serve(async (req) => {
           .select('id')
           .eq('stripe_customer_id', customerId)
           .maybeSingle();
-        if (!profile) break;
+        if (!profile) {
+          console.warn('[stripe-webhook] invoice without profile', {
+            invoiceId: invoice.id,
+            customerId,
+          });
+          break;
+        }
 
-        await supabase.from('transactions').insert({
+        const status =
+          event.type === 'invoice.payment_succeeded' ? 'succeeded' : 'failed';
+        const row = {
           user_id: profile.id,
           stripe_invoice_id: invoice.id,
           stripe_payment_intent_id:
@@ -145,10 +205,29 @@ Deno.serve(async (req) => {
               : null,
           amount_cents: invoice.amount_paid,
           currency: invoice.currency,
-          status:
-            event.type === 'invoice.payment_succeeded' ? 'succeeded' : 'failed',
+          status,
           description: invoice.description || event.type,
           raw: invoice as unknown as Record<string, unknown>,
+        };
+
+        // Prefer idempotent upsert when an invoice id is present.
+        if (invoice.id) {
+          const { data: existing } = await supabase
+            .from('transactions')
+            .select('id')
+            .eq('stripe_invoice_id', invoice.id)
+            .maybeSingle();
+          if (existing?.id) {
+            await supabase.from('transactions').update(row).eq('id', existing.id);
+          } else {
+            await supabase.from('transactions').insert(row);
+          }
+        } else {
+          await supabase.from('transactions').insert(row);
+        }
+        console.log('[stripe-webhook] invoice recorded', {
+          invoiceId: invoice.id,
+          status,
         });
         break;
       }
@@ -162,20 +241,27 @@ Deno.serve(async (req) => {
         if (paymentIntent) {
           await supabase
             .from('transactions')
-            .update({ status: 'refunded', raw: charge as unknown as Record<string, unknown> })
+            .update({
+              status: 'refunded',
+              raw: charge as unknown as Record<string, unknown>,
+            })
             .eq('stripe_payment_intent_id', paymentIntent);
+          console.log('[stripe-webhook] charge refunded', { paymentIntent });
         }
         break;
       }
 
       default:
+        console.log('[stripe-webhook] ignored event type', event.type);
         break;
     }
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Webhook handler failed';
+    console.error('[stripe-webhook] handler error', message);
     return new Response(message, { status: 500 });
   }
 
+  console.log('[stripe-webhook] done', { id: event.id, type: event.type });
   return new Response(JSON.stringify({ received: true }), {
     headers: { 'Content-Type': 'application/json' },
   });

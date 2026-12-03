@@ -1,7 +1,7 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.1';
-import Stripe from 'https://esm.sh/stripe@17.7.0?target=deno';
 
 import { isAllowedStripeRedirect } from '../_shared/redirects.ts';
+import { createStripe } from '../_shared/stripe.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -68,10 +68,7 @@ Deno.serve(async (req) => {
       });
     }
 
-    const stripe = new Stripe(stripeKey, {
-      apiVersion: '2024-11-20.acacia',
-      httpClient: Stripe.createFetchHttpClient(),
-    });
+    const stripe = createStripe();
 
     const session = await stripe.billingPortal.sessions.create({
       customer: profile.stripe_customer_id,

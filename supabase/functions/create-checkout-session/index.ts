@@ -1,7 +1,7 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.1';
-import Stripe from 'https://esm.sh/stripe@17.7.0?target=deno';
 
 import { isAllowedStripeRedirect } from '../_shared/redirects.ts';
+import { createStripe } from '../_shared/stripe.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -56,20 +56,27 @@ Deno.serve(async (req) => {
     const plan = body.plan === 'month' ? 'month' : 'year';
     const successUrl = String(body.successUrl || '');
     const cancelUrl = String(body.cancelUrl || '');
+    console.log('[create-checkout-session] init', {
+      userId: user.id,
+      plan,
+      successUrl,
+      cancelUrl,
+    });
     if (
       !isAllowedStripeRedirect(successUrl, supabaseUrl) ||
       !isAllowedStripeRedirect(cancelUrl, supabaseUrl)
     ) {
+      console.warn('[create-checkout-session] invalid redirect URLs', {
+        successUrl,
+        cancelUrl,
+      });
       return new Response(JSON.stringify({ error: 'Invalid redirect URLs' }), {
         status: 400,
         headers: { ...corsHeaders, 'Content-Type': 'application/json' },
       });
     }
 
-    const stripe = new Stripe(stripeKey, {
-      apiVersion: '2024-11-20.acacia',
-      httpClient: Stripe.createFetchHttpClient(),
-    });
+    const stripe = createStripe();
 
     const { data: profile } = await supabase
       .from('profiles')
@@ -119,11 +126,17 @@ Deno.serve(async (req) => {
       { onConflict: 'stripe_checkout_session_id' }
     );
 
+    console.log('[create-checkout-session] created', {
+      sessionId: session.id,
+      url: session.url,
+    });
+
     return new Response(JSON.stringify({ url: session.url, id: session.id }), {
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },
     });
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Checkout failed';
+    console.error('[create-checkout-session] error', message);
     return new Response(JSON.stringify({ error: message }), {
       status: 500,
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },

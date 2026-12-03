@@ -1,4 +1,5 @@
 import * as Linking from 'expo-linking';
+import * as WebBrowser from 'expo-web-browser';
 import {
   createContext,
   useCallback,
@@ -11,7 +12,7 @@ import {
 import type { Session, User } from '@supabase/supabase-js';
 
 import { completeAuthFromUrl } from '@/lib/auth-callback';
-import { noteIncomingUrl } from '@/lib/deep-links';
+import { membershipOutcomeFromUrl, noteIncomingUrl } from '@/lib/deep-links';
 import { isSupabaseConfigured, tryGetSupabase } from '@/lib/supabase';
 import { authService } from '@/services/auth';
 import { pullRemoteStateIntoStore } from '@/services/sync';
@@ -34,7 +35,15 @@ const AuthContext = createContext<AuthContextValue>({
 });
 
 async function createSessionFromUrl(url: string) {
+  console.log('[auth] deep link received', url);
   noteIncomingUrl(url);
+  if (membershipOutcomeFromUrl(url)) {
+    try {
+      WebBrowser.dismissAuthSession();
+    } catch {
+      // Checkout browser may already be closed.
+    }
+  }
   try {
     await completeAuthFromUrl(url);
   } catch (err) {

@@ -113,6 +113,7 @@ assert.equal(noLeak.supabaseAnonKey, '');
 assert.equal(noLeak.isSupabaseConfigured, false);
 
 assert.equal(isAllowedDeepLink('saydot://membership/success'), true);
+assert.equal(isAllowedDeepLink('saydot:///membership/success'), true);
 assert.equal(isAllowedDeepLink('saydotdev://auth/callback?code=abc&sb_flow_id=1'), true);
 assert.equal(isAllowedDeepLink('exp://127.0.0.1:8081/--/membership/cancel'), true);
 assert.equal(isAllowedDeepLink('exp://192.168.1.10:8081/membership/success'), true);
