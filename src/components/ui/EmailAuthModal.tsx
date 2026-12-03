@@ -30,18 +30,30 @@ type Props = {
   ) => void | Promise<void>;
 };
 
-type FormProps = Omit<Props, 'visible'> & {
-  onClose: () => void;
+export type EmailAuthFormProps = {
+  initialMode?: EmailAuthMode;
+  displayName?: string;
+  loading?: boolean;
+  /** When true, drop the card chrome so the form sits inline on a screen. */
+  inline?: boolean;
+  onClose?: () => void;
+  onLogin: (email: string, password: string) => void | Promise<void>;
+  onSignUp: (
+    email: string,
+    password: string,
+    displayName: string
+  ) => void | Promise<void>;
 };
 
-function EmailAuthForm({
+export function EmailAuthForm({
   initialMode = 'login',
   displayName = '',
   loading = false,
+  inline = false,
   onClose,
   onLogin,
   onSignUp,
-}: FormProps) {
+}: EmailAuthFormProps) {
   const [mode, setMode] = useState<EmailAuthMode>(initialMode);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -58,13 +70,17 @@ function EmailAuthForm({
   };
 
   return (
-    <View style={styles.sheet}>
-      <Text style={styles.title}>{isLogin ? 'Log in' : 'Create account'}</Text>
-      <Text style={styles.sub}>
-        {isLogin
-          ? 'Use your email and password to continue.'
-          : 'Create an account to save your practice plan.'}
-      </Text>
+    <View style={[styles.sheet, inline && styles.sheetInline]}>
+      {!inline ? (
+        <>
+          <Text style={styles.title}>{isLogin ? 'Log in' : 'Create account'}</Text>
+          <Text style={styles.sub}>
+            {isLogin
+              ? 'Use your email and password to continue.'
+              : 'Create an account to save your practice plan.'}
+          </Text>
+        </>
+      ) : null}
 
       {!isLogin ? (
         <View style={styles.field}>
@@ -132,12 +148,14 @@ function EmailAuthForm({
         </Text>
       </Pressable>
 
-      <Button
-        title="Cancel"
-        variant="ghost"
-        onPress={onClose}
-        disabled={loading}
-      />
+      {onClose ? (
+        <Button
+          title="Cancel"
+          variant="ghost"
+          onPress={onClose}
+          disabled={loading}
+        />
+      ) : null}
     </View>
   );
 }
@@ -194,6 +212,12 @@ const styles = StyleSheet.create({
     padding: 22,
     gap: 12,
     zIndex: 1,
+  },
+  sheetInline: {
+    backgroundColor: 'transparent',
+    borderRadius: 0,
+    padding: 0,
+    zIndex: 0,
   },
   title: {
     fontFamily: Fonts.extraBold,

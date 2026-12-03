@@ -16,7 +16,10 @@ import { ScoreRing } from '@/components/room/ScoreRing';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { Chip } from '@/components/ui/Chip';
-import { EmailAuthModal } from '@/components/ui/EmailAuthModal';
+import {
+  EmailAuthForm,
+  EmailAuthModal,
+} from '@/components/ui/EmailAuthModal';
 import { Icon } from '@/components/ui/Icon';
 import { Ripple } from '@/components/ui/Ripple';
 import { Screen } from '@/components/ui/Screen';
@@ -843,7 +846,20 @@ export default function OnboardingScreen() {
         ) : (
           <P>Sign in to pick up your practice plan and recordings.</P>
         )}
-        <View style={{ flex: 1 }} />
+        {isReturning ? (
+          <View style={{ flex: 1, justifyContent: 'center' }}>
+            <EmailAuthForm
+              inline
+              initialMode="login"
+              displayName={nameDraft}
+              loading={authLoading}
+              onLogin={continueEmailLogin}
+              onSignUp={continueEmailSignUp}
+            />
+          </View>
+        ) : (
+          <View style={{ flex: 1 }} />
+        )}
         <Button
           title="Continue with Apple"
           variant="black"
@@ -854,13 +870,7 @@ export default function OnboardingScreen() {
           variant="out"
           onPress={() => continueAuth('Google')}
         />
-        {isReturning ? (
-          <Button
-            title="Continue with Email"
-            variant="out"
-            onPress={() => setAuthModalOpen(true)}
-          />
-        ) : (
+        {isReturning ? null : (
           <Pressable
             onPress={() => setAuthModalOpen(true)}
             style={styles.loginLinkRow}
@@ -874,17 +884,19 @@ export default function OnboardingScreen() {
         {!isReturning ? (
           <Button title="Back" variant="ghost" onPress={back} />
         ) : null}
-        <EmailAuthModal
-          visible={authModalOpen}
-          initialMode={isReturning ? 'login' : 'signup'}
-          displayName={nameDraft}
-          loading={authLoading}
-          onClose={() => {
-            if (!authLoading) setAuthModalOpen(false);
-          }}
-          onLogin={continueEmailLogin}
-          onSignUp={continueEmailSignUp}
-        />
+        {!isReturning ? (
+          <EmailAuthModal
+            visible={authModalOpen}
+            initialMode="signup"
+            displayName={nameDraft}
+            loading={authLoading}
+            onClose={() => {
+              if (!authLoading) setAuthModalOpen(false);
+            }}
+            onLogin={continueEmailLogin}
+            onSignUp={continueEmailSignUp}
+          />
+        ) : null}
       </Screen>
     );
   }
