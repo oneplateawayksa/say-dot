@@ -66,6 +66,7 @@ type AppStore = PersistedState & {
   setEditingSchedule: (v: boolean) => void;
   setStep: (n: number) => void;
   toggleGoal: (g: GoalName) => void;
+  setGoals: (goals: GoalName[]) => void;
   toggleDay: (d: DayName) => void;
   setTime: (t: string) => void;
   setLen: (n: number) => void;
@@ -121,15 +122,29 @@ export const useAppStore = create<AppStore>()(
         }
         const s = get();
         const step = Number(s.step);
+        // Build 17: removed old Relationships page; Save plan=10, Membership=11, Login=0
+        let migratedStep = step;
+        if (step === 12) migratedStep = 11;
+        else if (step === 11 && !(s.onboardingComplete || s.onboarded)) {
+          migratedStep = 10;
+        } else if (step === 10 && !(s.onboardingComplete || s.onboarded)) {
+          // Mid-tour users who were on removed Relationships → Save plan
+          migratedStep = 10;
+        }
+
         const onboardingComplete =
           s.onboardingComplete ||
           s.onboarded ||
-          (step >= 11 && step <= 12);
-        let nextStep = step;
+          migratedStep === 0 ||
+          (s.onboardingComplete === false &&
+            (step === 11 || step === 12) &&
+            Boolean(s.name));
+        let nextStep = migratedStep;
         if (onboardingComplete && !s.onboarded && !s.editingSchedule) {
-          if (!step || step < 11 || step > 12) nextStep = 11;
+          // Returning: login (0) or membership paywall (11)
+          if (nextStep !== 0 && nextStep !== 11) nextStep = 0;
         } else if (!s.onboarded && !s.editingSchedule) {
-          if (!step || step < 1 || step > 12) nextStep = 1;
+          if (!nextStep || nextStep < 1 || nextStep > 11) nextStep = 1;
         }
         set({
           hydrated: true,
@@ -147,6 +162,10 @@ export const useAppStore = create<AppStore>()(
           remote((m) => m.syncGoals(goals as GoalName[]));
           return { goals };
         }),
+      setGoals: (goals) => {
+        set({ goals });
+        remote((m) => m.syncGoals(goals));
+      },
       toggleDay: (d) => {
         set((s) => {
           const days = s.days.includes(d)
@@ -252,12 +271,12 @@ export const useAppStore = create<AppStore>()(
         remote((m) => m.syncPurgeExpiredTakes());
       },
       resetAll: () => set({ ...defaults, hydrated: true }),
-      // Keep onboardingComplete so logout never restarts the 12-step tour
+      // Keep onboardingComplete so logout never restarts the tour
       signOut: () =>
         set({
           onboarded: false,
           member: false,
-          step: 11,
+          step: 0,
           onboardingComplete: true,
         }),
     }),

@@ -1,10 +1,25 @@
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
 
-type Kind = 'Everyday' | 'Interviews' | 'Pitching';
+import type { CategoryName } from '@/types';
+
+type Kind = CategoryName | 'Everyday' | 'Interviews' | 'Pitching' | 'Feelings';
 
 /** Situation card illustrations from the HTML prototype. */
 export function SituationArt({ kind }: { kind: Kind }) {
-  if (kind === 'Everyday') {
+  if (kind === 'Feelings' || kind === 'Difficult') {
+    return (
+      <Svg width={88} height={70} viewBox="0 0 88 70">
+        <Rect width={88} height={70} rx={12} fill="#FFE4DC" />
+        <Path
+          d="M44 54c-12-9-28-20-28-32a14 14 0 0 1 28-2 14 14 0 0 1 28 2c0 12-16 23-28 32z"
+          fill="#F2A48A"
+          stroke="#8A2E17"
+          strokeWidth={3}
+        />
+      </Svg>
+    );
+  }
+  if (kind === 'Everyday' || kind === 'Networking') {
     return (
       <Svg width={88} height={70} viewBox="0 0 88 70">
         <Rect width={88} height={70} rx={12} fill="#D8ECFB" />
@@ -19,7 +34,7 @@ export function SituationArt({ kind }: { kind: Kind }) {
       </Svg>
     );
   }
-  if (kind === 'Interviews') {
+  if (kind === 'Interviews' || kind === 'Meetings' || kind === 'Confidence') {
     return (
       <Svg width={88} height={70} viewBox="0 0 88 70">
         <Rect width={88} height={70} rx={12} fill="#E9E3FB" />

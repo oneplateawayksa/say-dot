@@ -38,8 +38,9 @@ import { pullRemoteStateIntoStore, pushOnboardingToRemote } from '@/services/syn
 import { useAppStore } from '@/store/app-store';
 import type { DayName } from '@/types';
 
-const OB_TOTAL = 12;
+const OB_TOTAL = 11;
 const DAYS: DayName[] = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+const LOGIN_STEP = 0;
 
 function ObHead({ n, label, dark }: { n: number; label: string; dark?: boolean }) {
   return (
@@ -140,25 +141,26 @@ export default function OnboardingScreen() {
   const g = mainGoal(goals);
   const firstPrompt = dailyPrompt(goals, takes, shuffle, ownPrompts);
 
-  // Returning users never re-enter steps 1–10; first-timers stay on a valid step
+  // Returning users never re-enter steps 1–9; first-timers stay on a valid step
   useEffect(() => {
     if (editingSchedule) return;
 
     const n = Number(step);
     if (onboardingComplete) {
       if (!session) {
-        if (n !== 11) setStep(11);
+        if (n !== LOGIN_STEP) setStep(LOGIN_STEP);
         return;
       }
-      // Signed in but still needs membership — keep them on auth→paywall
-      if ((!onboarded || !member) && (n < 11 || n > 12)) {
-        setStep(12);
+      // Signed in but still needs membership — keep them on paywall
+      if ((!onboarded || !member) && n !== 11) {
+        setStep(11);
       }
       return;
     }
 
     if (!onboarded) {
-      if (!Number.isFinite(n) || n < 1 || n > 12) setStep(1);
+      if (n === LOGIN_STEP) return;
+      if (!Number.isFinite(n) || n < 1 || n > 11) setStep(1);
     }
   }, [
     onboarded,
@@ -170,10 +172,18 @@ export default function OnboardingScreen() {
     setStep,
   ]);
 
-  const safeStep = Math.min(12, Math.max(1, Number(step) || 1));
+  const rawStep = Number(step);
+  const safeStep =
+    rawStep === LOGIN_STEP
+      ? LOGIN_STEP
+      : Math.min(11, Math.max(1, rawStep || 1));
   const back = () => {
-    // After the tour is done, do not walk back into steps 1–10
-    if (onboardingComplete && safeStep <= 11) return;
+    // After the tour is done, do not walk back into steps 1–9
+    if (onboardingComplete && safeStep !== LOGIN_STEP) return;
+    if (safeStep === LOGIN_STEP) {
+      setStep(1);
+      return;
+    }
     setStep(Math.max(1, safeStep - 1));
   };
   const next = (n: number) => setStep(n);
@@ -221,12 +231,13 @@ export default function OnboardingScreen() {
 
     setName(displayName);
     await pushOnboardingToRemote();
-    next(12);
+    next(11);
   };
 
   const continueAuth = async (provider: AuthProvider) => {
     const displayName = nameDraft.trim() || name.trim();
-    if (!onboardingComplete && !displayName) {
+    const needsName = !onboardingComplete && safeStep !== LOGIN_STEP;
+    if (needsName && !displayName) {
       toast('Add your first name to save your plan.');
       return;
     }
@@ -240,7 +251,8 @@ export default function OnboardingScreen() {
 
   const continueEmailLogin = async (email: string, password: string) => {
     const displayName = nameDraft.trim() || name.trim();
-    if (!onboardingComplete && !displayName) {
+    const needsName = !onboardingComplete && safeStep !== LOGIN_STEP;
+    if (needsName && !displayName) {
       toast('Add your first name to save your plan.');
       return;
     }
@@ -317,7 +329,71 @@ export default function OnboardingScreen() {
             ))}
           </View>
           <Button title="Let’s go" onPress={() => next(2)} />
+          <Pressable
+            onPress={() => next(LOGIN_STEP)}
+            style={styles.loginLinkRow}
+          >
+            <Text style={styles.loginLinkText}>
+              Already have an account?{' '}
+              <Text style={styles.loginLink}>Log in</Text>
+            </Text>
+          </Pressable>
         </View>
+      </Screen>
+    );
+  }
+
+  /* 0 · Log in (returning members) */
+  if (safeStep === LOGIN_STEP) {
+    return (
+      <Screen>
+        <StatusBar style="dark" />
+        <View style={styles.top}>
+          <Logo size={28} />
+          <Text style={styles.cnt}>Log in</Text>
+        </View>
+        <H1>Welcome back.</H1>
+        <P>Sign in to pick up your practice plan and recordings.</P>
+        <View style={{ flex: 1, justifyContent: 'center' }}>
+          <EmailAuthForm
+            inline
+            initialMode="login"
+            displayName={nameDraft}
+            loading={authLoading}
+            onLogin={continueEmailLogin}
+            onSignUp={continueEmailSignUp}
+          />
+        </View>
+        <Button
+          title="Continue with Apple"
+          variant="black"
+          onPress={() => continueAuth('Apple')}
+        />
+        <Button
+          title="Continue with Google"
+          variant="out"
+          onPress={() => continueAuth('Google')}
+        />
+        <Pressable
+          onPress={() => {
+            if (onboardingComplete) {
+              useAppStore.setState({
+                onboarded: false,
+                onboardingComplete: false,
+              });
+            }
+            next(1);
+          }}
+          style={styles.loginLinkRow}
+        >
+          <Text style={styles.loginLinkText}>
+            New here?{' '}
+            <Text style={styles.loginLink}>Create an account</Text>
+          </Text>
+        </Pressable>
+        {!onboardingComplete ? (
+          <Button title="Back" variant="ghost" onPress={back} />
+        ) : null}
       </Screen>
     );
   }
@@ -541,9 +617,13 @@ export default function OnboardingScreen() {
     );
   }
 
-  /* 7 · Preview feedback */
+  /* 7 · Preview feedback (Feelings-aware) */
   if (safeStep === 7) {
     const previewScores = [9, 8, 7, 9];
+    const isFeelings = goals[0] === 'Saying how I feel';
+    const tip = isFeelings
+      ? 'You named the feeling clearly. Next time, finish by asking for what you need.'
+      : 'Great ending. Next time, slow down on your first line.';
     return (
       <Screen dark>
         <StatusBar style="light" />
@@ -561,10 +641,13 @@ export default function OnboardingScreen() {
                 step={st}
                 value={previewScores[i]}
                 size={50}
-                showBand={false}
+                showBand
               />
             ))}
           </View>
+          <Text style={styles.scaleKey}>
+            9–10 Excellent · 7–8 Strong · 4–6 Getting there · 1–3 Not yet
+          </Text>
           <Text style={styles.previewAsk}>{g.ask}</Text>
           <Text style={styles.roomLine}>
             {g.room.map(([t, k], i) => {
@@ -589,7 +672,7 @@ export default function OnboardingScreen() {
               <Text style={{ fontFamily: Fonts.bold, color: Colors.tipFg }}>
                 Coach tip:{' '}
               </Text>
-              Great ending. Next time, slow down on your first line.
+              {tip}
             </Text>
           </View>
         </View>
@@ -741,125 +824,51 @@ export default function OnboardingScreen() {
     );
   }
 
-  /* 10 · Relationships */
+  /* 10 · Save your plan */
   if (safeStep === 10) {
     return (
       <Screen>
-        <ObHead n={10} label="Relationships" />
-        <H1>Help someone feel heard.</H1>
-        <View style={styles.relHero}>
-          <Text style={styles.relTitle}>One more question.</Text>
-          <Text style={styles.relBody}>
-            In studies of people meeting for the first time, those who asked more
-            follow-up questions were better liked.
+        <ObHead n={10} label="Save progress" />
+        <H1>Save your practice plan.</H1>
+        <View style={styles.planCard}>
+          <K dark>Focus</K>
+          <Text style={styles.planFocus}>
+            {goals.slice(0, 2).join(' · ') || 'Speaking with confidence'}
           </Text>
-        </View>
-        <Card style={{ borderRadius: 22, gap: 10 }}>
-          <View
-            style={[
-              styles.bubble,
-              { alignSelf: 'flex-start', backgroundColor: '#E1E5EE', maxWidth: '80%' },
-            ]}
-          >
-            <Text style={styles.bubbleText}>I just got back from Lisbon.</Text>
-          </View>
-          <View
-            style={[
-              styles.bubble,
-              {
-                alignSelf: 'flex-end',
-                backgroundColor: Colors.blue,
-                maxWidth: '80%',
-              },
-            ]}
-          >
-            <Text style={[styles.bubbleText, { color: '#fff' }]}>
-              Oh nice! What surprised you most about it?
-            </Text>
-          </View>
-          <View style={styles.followUp}>
-            <Icon name="check" color={Colors.blue} size={14} strokeWidth={3} />
-            <Text style={{ color: Colors.blue, fontFamily: Fonts.bold, fontSize: 12 }}>
-              Follow-up question
-            </Text>
-          </View>
-        </Card>
-        <P>That’s Move the room in action: hand the conversation back.</P>
-        <View style={{ flex: 1 }} />
-        <ObNav onBack={back} onNext={() => next(11)} />
-      </Screen>
-    );
-  }
-
-  /* 11 · Save plan (first time) / Welcome back login (returning) */
-  if (safeStep === 11) {
-    const isReturning = onboardingComplete;
-
-    return (
-      <Screen>
-        <ObHead
-          n={11}
-          label={isReturning ? 'Welcome back' : 'Save progress'}
-        />
-        <H1>{isReturning ? 'Welcome back.' : 'Save your practice plan.'}</H1>
-        {!isReturning ? (
-          <>
-            <View style={styles.planCard}>
-              <K dark>Focus</K>
-              <Text style={styles.planFocus}>
-                {goals.slice(0, 2).join(' · ') || 'Speaking with confidence'}
+          <Text style={styles.planSub}>{g.focus}</Text>
+          <View style={{ gap: 8, marginTop: 4 }}>
+            <View style={styles.planCheckRow}>
+              <Icon name="check" color={Colors.teal} size={16} strokeWidth={3} />
+              <Text style={styles.planCheck}>
+                {len} minutes · {days.join(', ')} at {time}
               </Text>
-              <Text style={styles.planSub}>{g.focus}</Text>
-              <View style={{ gap: 8, marginTop: 4 }}>
-                <View style={styles.planCheckRow}>
-                  <Icon name="check" color={Colors.teal} size={16} strokeWidth={3} />
-                  <Text style={styles.planCheck}>
-                    {len} minutes · {days.join(', ')} at {time}
-                  </Text>
-                </View>
-                <View style={styles.planCheckRow}>
-                  <Icon name="check" color={Colors.teal} size={16} strokeWidth={3} />
-                  <Text style={styles.planCheck}>Starts with {firstPrompt.q}</Text>
-                </View>
-                <View style={styles.planCheckRow}>
-                  <Icon name="check" color={Colors.teal} size={16} strokeWidth={3} />
-                  <Text style={styles.planCheck}>
-                    Unlimited practice with membership
-                  </Text>
-                </View>
-              </View>
             </View>
-            <View>
-              <Sm style={{ fontFamily: Fonts.semiBold, marginBottom: 6 }}>
-                Your first name
-              </Sm>
-              <TextInput
-                value={nameDraft}
-                onChangeText={setNameDraft}
-                placeholder="e.g. Alex"
-                placeholderTextColor={Colors.soft}
-                style={styles.nameInput}
-              />
+            <View style={styles.planCheckRow}>
+              <Icon name="check" color={Colors.teal} size={16} strokeWidth={3} />
+              <Text style={styles.planCheck}>Starts with {firstPrompt.q}</Text>
             </View>
-            <Sm>Keep your plan and compare your recordings over time.</Sm>
-          </>
-        ) : (
-          <P>Sign in to pick up your practice plan and recordings.</P>
-        )}
-        {isReturning ? (
-          <View style={{ flex: 1, justifyContent: 'center' }}>
-            <EmailAuthForm
-              inline
-              initialMode="login"
-              displayName={nameDraft}
-              loading={authLoading}
-              onLogin={continueEmailLogin}
-              onSignUp={continueEmailSignUp}
-            />
+            <View style={styles.planCheckRow}>
+              <Icon name="check" color={Colors.teal} size={16} strokeWidth={3} />
+              <Text style={styles.planCheck}>
+                Unlimited practice with membership
+              </Text>
+            </View>
           </View>
-        ) : (
-          <View style={{ flex: 1 }} />
-        )}
+        </View>
+        <View>
+          <Sm style={{ fontFamily: Fonts.semiBold, marginBottom: 6 }}>
+            Your first name
+          </Sm>
+          <TextInput
+            value={nameDraft}
+            onChangeText={setNameDraft}
+            placeholder="e.g. Alex"
+            placeholderTextColor={Colors.soft}
+            style={styles.nameInput}
+          />
+        </View>
+        <Sm>Keep your plan and compare your recordings over time.</Sm>
+        <View style={{ flex: 1 }} />
         <Button
           title="Continue with Apple"
           variant="black"
@@ -870,41 +879,35 @@ export default function OnboardingScreen() {
           variant="out"
           onPress={() => continueAuth('Google')}
         />
-        {isReturning ? null : (
-          <Pressable
-            onPress={() => setAuthModalOpen(true)}
-            style={styles.loginLinkRow}
-          >
-            <Text style={styles.loginLinkText}>
-              Already have an account?{' '}
-              <Text style={styles.loginLink}>Login</Text>
-            </Text>
-          </Pressable>
-        )}
-        {!isReturning ? (
-          <Button title="Back" variant="ghost" onPress={back} />
-        ) : null}
-        {!isReturning ? (
-          <EmailAuthModal
-            visible={authModalOpen}
-            initialMode="signup"
-            displayName={nameDraft}
-            loading={authLoading}
-            onClose={() => {
-              if (!authLoading) setAuthModalOpen(false);
-            }}
-            onLogin={continueEmailLogin}
-            onSignUp={continueEmailSignUp}
-          />
-        ) : null}
+        <Pressable
+          onPress={() => setAuthModalOpen(true)}
+          style={styles.loginLinkRow}
+        >
+          <Text style={styles.loginLinkText}>
+            Prefer email?{' '}
+            <Text style={styles.loginLink}>Sign up</Text>
+          </Text>
+        </Pressable>
+        <Button title="Back" variant="ghost" onPress={back} />
+        <EmailAuthModal
+          visible={authModalOpen}
+          initialMode="signup"
+          displayName={nameDraft}
+          loading={authLoading}
+          onClose={() => {
+            if (!authLoading) setAuthModalOpen(false);
+          }}
+          onLogin={continueEmailLogin}
+          onSignUp={continueEmailSignUp}
+        />
       </Screen>
     );
   }
 
-  /* 12 · Membership */
+  /* 11 · Membership */
   return (
     <Screen>
-      <ObHead n={12} label="Membership" />
+      <ObHead n={11} label="Membership" />
       <H1>Choose how you practise.</H1>
       <Card style={{ gap: 9 }}>
         {[
@@ -1116,6 +1119,12 @@ const styles = StyleSheet.create({
     fontSize: 12.5,
     fontFamily: Fonts.bold,
     color: Colors.muted,
+  },
+  scaleKey: {
+    fontSize: 11,
+    fontFamily: Fonts.semiBold,
+    color: Colors.muted,
+    textAlign: 'center',
   },
   tipBox: {
     backgroundColor: Colors.tipBg,

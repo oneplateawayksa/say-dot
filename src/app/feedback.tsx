@@ -151,8 +151,15 @@ export default function FeedbackScreen() {
           <H1 size={22} style={{ marginTop: 3 }}>
             {t.headline}
           </H1>
+          <Text style={styles.tipInline}>
+            Coach tip · {weakStep.name}: {t.tip}
+          </Text>
         </View>
       </View>
+
+      {ov < 8 ? (
+        <Text style={styles.sharpen}>Let’s sharpen it</Text>
+      ) : null}
 
       <Card style={{ paddingHorizontal: 10, paddingTop: 16, paddingBottom: 12 }}>
         <View style={styles.rings}>
@@ -161,20 +168,17 @@ export default function FeedbackScreen() {
           ))}
         </View>
         <View style={styles.reasons}>
-          {STEPS.map((s) => {
-            const [, bl] = band(t.scores[s.key]);
-            return (
-              <View key={s.key} style={styles.reasonRow}>
-                <RoomLetter step={s} size={24} />
-                <Text style={styles.reasonText}>
-                  <Text style={{ fontFamily: Fonts.bold }}>
-                    {t.scores[s.key]} · {bl}.{' '}
-                  </Text>
-                  {t.reasons[s.key]}
+          {STEPS.map((s) => (
+            <View key={s.key} style={styles.reasonRow}>
+              <RoomLetter step={s} size={24} />
+              <Text style={styles.reasonText}>
+                <Text style={{ fontFamily: Fonts.bold }}>
+                  {t.scores[s.key]} ·{' '}
                 </Text>
-              </View>
-            );
-          })}
+                {t.reasons[s.key]}
+              </Text>
+            </View>
+          ))}
         </View>
         <Text style={styles.scale}>
           9–10 Excellent · 7–8 Strong · 4–6 Getting there · 1–3 Not yet
@@ -199,13 +203,26 @@ export default function FeedbackScreen() {
         <ColorTranscript text={t.text} segs={t.segs} />
       </Card>
 
-      <View style={styles.tip}>
-        <Icon name="star" color={c.tipFg} size={21} />
-        <View style={{ flex: 1 }}>
-          <Text style={styles.tipHead}>Coach tip · {weakStep.name}</Text>
-          <Text style={styles.tipBody}>{t.tip}</Text>
-        </View>
-      </View>
+      {ov < 8 ? (
+        <Card style={styles.saidWell}>
+          <Text style={styles.saidWellTitle}>Said well</Text>
+          <Text style={styles.saidWellBody}>{p.model}</Text>
+          <Button
+            title="Practise this"
+            onPress={() =>
+              router.push({
+                pathname: '/prepare',
+                params: {
+                  pid: p.id,
+                  take: String(t.take + 1),
+                  guide: '1',
+                },
+              })
+            }
+            style={{ marginTop: 10 }}
+          />
+        </Card>
+      ) : null}
 
       <Pressable style={styles.details} onPress={() => setOpenDelivery((v) => !v)}>
         <Text style={styles.detailsTitle}>Delivery details</Text>
@@ -260,8 +277,12 @@ export default function FeedbackScreen() {
               title={`Try take ${t.take + 1}`}
               onPress={() =>
                 router.push({
-                  pathname: '/record',
-                  params: { pid: p.id, take: String(t.take + 1) },
+                  pathname: '/prepare',
+                  params: {
+                    pid: p.id,
+                    take: String(t.take + 1),
+                    guide: ov < 8 ? '1' : '0',
+                  },
                 })
               }
             />
@@ -336,6 +357,31 @@ function makeStyles(c: ThemeColors) {
       fontFamily: Fonts.extraBold,
       letterSpacing: 1,
       textTransform: 'uppercase',
+    },
+    tipInline: {
+      marginTop: 8,
+      fontSize: 13.5,
+      lineHeight: 19,
+      color: c.muted,
+      fontFamily: Fonts.regular,
+    },
+    sharpen: {
+      fontFamily: Fonts.extraBold,
+      fontSize: 18,
+      color: c.text,
+      letterSpacing: -0.3,
+    },
+    saidWell: { gap: 4 },
+    saidWellTitle: {
+      fontFamily: Fonts.extraBold,
+      fontSize: 16,
+      color: c.text,
+    },
+    saidWellBody: {
+      fontFamily: Fonts.regular,
+      fontSize: 15,
+      lineHeight: 22,
+      color: c.text,
     },
     rings: {
       flexDirection: 'row',

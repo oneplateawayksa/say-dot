@@ -840,6 +840,126 @@ export const PROMPTS: Prompt[] = [
       "What happens next"
     ],
     "model": "I chose the cheaper supplier, because their quality scores were the same. I checked three months of delivery data. We save four thousand pounds. I’ll review it again in three months."
+  },
+  {
+    "id": "f1",
+    "q": "You’re annoyed I cancelled, aren’t you?",
+    "cat": "Feelings",
+    "d": 2,
+    "s": 45,
+    "opener": "I felt… when…",
+    "hint": [
+      "Name the feeling",
+      "What happened",
+      "Say “I felt…”, not “you always…”",
+      "Ask for what you need"
+    ],
+    "model": "I felt hurt when the plans changed last minute. I’d already cleared the evening and was looking forward to it. I’m not blaming you — I just want to be honest. Next time, can we check before we cancel?"
+  },
+  {
+    "id": "f2",
+    "q": "Are you upset with me?",
+    "cat": "Feelings",
+    "d": 2,
+    "s": 45,
+    "opener": "A bit, yes — I felt…",
+    "hint": [
+      "Name the feeling",
+      "What happened",
+      "Own it with “I felt”",
+      "Ask for what you need next"
+    ],
+    "model": "A bit, yes — I felt left out when the decision was made without me. I’d have liked a say because it affects my week. I’m saying this so we can fix it. Can we talk before the next one?"
+  },
+  {
+    "id": "f3",
+    "q": "Why are you being so quiet?",
+    "cat": "Feelings",
+    "d": 2,
+    "s": 30,
+    "opener": "I’ve been sitting with…",
+    "hint": [
+      "Name the feeling",
+      "What triggered it",
+      "Say it without blame",
+      "Invite them in"
+    ],
+    "model": "I’ve been sitting with disappointment since this morning. The comment in the meeting landed harder than I expected. I’m not looking for a fight. Can we talk about it for a minute?"
+  },
+  {
+    "id": "f4",
+    "q": "Did I do something wrong?",
+    "cat": "Feelings",
+    "d": 2,
+    "s": 45,
+    "opener": "Not wrong — I felt…",
+    "hint": [
+      "Reassure, then name the feeling",
+      "Describe what happened",
+      "Use “I felt”",
+      "Ask for a small change"
+    ],
+    "model": "Not wrong — I felt brushed off when my idea was skipped. I’d prepared for it and wanted a fair look. I’m sharing this so it doesn’t sit between us. Next time, could I get two minutes?"
+  },
+  {
+    "id": "f5",
+    "q": "You seem distant lately.",
+    "cat": "Feelings",
+    "d": 3,
+    "s": 45,
+    "opener": "You’re right — I’ve felt…",
+    "hint": [
+      "Name the feeling",
+      "What built up",
+      "Own your part",
+      "Ask for connection"
+    ],
+    "model": "You’re right — I’ve felt overwhelmed and pulled back. Work has been heavy and I stopped checking in. That’s on me. Can we carve out twenty minutes this week?"
+  },
+  {
+    "id": "f6",
+    "q": "How did that make you feel?",
+    "cat": "Feelings",
+    "d": 2,
+    "s": 30,
+    "opener": "Honestly, I felt…",
+    "hint": [
+      "Name one clear feeling",
+      "Link it to what happened",
+      "Keep blame out",
+      "Say what would help"
+    ],
+    "model": "Honestly, I felt embarrassed in front of the group. The joke landed on something I care about. I’m fine now, and I’d rather we leave that topic alone. Deal?"
+  },
+  {
+    "id": "f7",
+    "q": "Why didn’t you say something sooner?",
+    "cat": "Feelings",
+    "d": 3,
+    "s": 45,
+    "opener": "I held back because I felt…",
+    "hint": [
+      "Name the feeling that stopped you",
+      "What you were protecting",
+      "Own the delay",
+      "Ask to reset"
+    ],
+    "model": "I held back because I felt anxious about making it worse. I was trying to keep the peace, and that left it unsaid. I own the delay. Can we reset and talk properly now?"
+  },
+  {
+    "id": "f8",
+    "q": "Do you still want to do this?",
+    "cat": "Feelings",
+    "d": 3,
+    "s": 45,
+    "opener": "Yes — and I need to say how I feel.",
+    "hint": [
+      "Lead with the feeling",
+      "What has been hard",
+      "What still matters",
+      "Ask for one change"
+    ],
+    "model": "Yes — and I need to say how I feel. I’ve felt stretched and a bit resentful about the late nights. I still want this. Can we agree a cut-off time so I don’t burn out?"
   }
 ] as Prompt[];
 

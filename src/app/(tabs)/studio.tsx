@@ -1,5 +1,6 @@
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
+import { useMemo } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Svg, { Line } from 'react-native-svg';
 
@@ -8,37 +9,67 @@ import { Card } from '@/components/ui/Card';
 import { Screen } from '@/components/ui/Screen';
 import { SituationArt } from '@/components/ui/SituationArt';
 import { H1, K, P } from '@/components/ui/Typography';
-import { CAT_LABEL, mainGoal, SPEAKING_CUES } from '@/content/goals';
+import { CAT_LABEL, GOAL, mainGoal, SPEAKING_CUES } from '@/content/goals';
+import { PROMPTS } from '@/content/prompts';
 import { Brand, Fonts, FontSize, type ThemeColors } from '@/constants/theme';
 import { useThemeColors } from '@/hooks/use-theme';
 import { dailyPrompt } from '@/lib/daily';
 import { useAppStore } from '@/store/app-store';
+import type { CategoryName, GoalName } from '@/types';
 
-const SITUATIONS: {
-  cat: string;
-  title: string;
-  desc: string;
-  bg: string;
-}[] = [
-  {
-    cat: 'Everyday',
+const SITUATION_META: Record<
+  string,
+  { title: string; desc: string; bg: string; art: CategoryName }
+> = {
+  Feelings: {
+    title: 'Saying how I feel',
+    desc: 'Name the feeling without blame.',
+    bg: '#FFE4DC',
+    art: 'Feelings',
+  },
+  Everyday: {
     title: 'Everyday conversation',
     desc: 'Make a point in everyday conversation.',
     bg: '#D8ECFB',
+    art: 'Everyday',
   },
-  {
-    cat: 'Interviews',
+  Interviews: {
     title: 'Interview answers',
     desc: 'Answer clearly under pressure.',
     bg: '#E9E3FB',
+    art: 'Interviews',
   },
-  {
-    cat: 'Pitching',
+  Pitching: {
     title: 'Pitch an idea',
     desc: 'Make an idea easy to remember.',
     bg: '#FFE0C7',
+    art: 'Pitching',
   },
-];
+  Meetings: {
+    title: 'Leading meetings',
+    desc: 'Give updates people can act on.',
+    bg: '#E1E5EE',
+    art: 'Meetings',
+  },
+  Difficult: {
+    title: 'Difficult conversations',
+    desc: 'Say no and push back with care.',
+    bg: '#FFE4DC',
+    art: 'Difficult',
+  },
+  Networking: {
+    title: 'Networking',
+    desc: 'Introduce yourself in one clear line.',
+    bg: '#DDF0FD',
+    art: 'Networking',
+  },
+  Confidence: {
+    title: 'Speaking with confidence',
+    desc: 'Speak up and sound sure.',
+    bg: '#D7F2EC',
+    art: 'Confidence',
+  },
+};
 
 function RainLines() {
   const lines = Array.from({ length: 22 }, (_, i) => {
@@ -72,6 +103,40 @@ function RainLines() {
   );
 }
 
+type SituationCard = {
+  cat: CategoryName;
+  tag: 'Main focus' | 'Also practise' | null;
+};
+
+function situationCards(goals: GoalName[]): SituationCard[] {
+  const cards: SituationCard[] = [];
+  const seen = new Set<CategoryName>();
+
+  const mainCat = GOAL[goals[0]]?.cat;
+  if (mainCat) {
+    cards.push({ cat: mainCat, tag: 'Main focus' });
+    seen.add(mainCat);
+  }
+
+  let alsoCount = 0;
+  for (const g of goals.slice(1)) {
+    if (alsoCount >= 3) break;
+    const cat = GOAL[g]?.cat;
+    if (!cat || seen.has(cat)) continue;
+    cards.push({ cat, tag: 'Also practise' });
+    seen.add(cat);
+    alsoCount += 1;
+  }
+
+  if (!cards.length) {
+    for (const cat of ['Interviews', 'Pitching', 'Everyday'] as CategoryName[]) {
+      cards.push({ cat, tag: null });
+    }
+  }
+
+  return cards;
+}
+
 export default function StudioScreen() {
   const c = useThemeColors();
   const styles = makeStyles(c);
@@ -80,10 +145,8 @@ export default function StudioScreen() {
   const shuffle = useAppStore((s) => s.shuffle);
   const ownPrompts = useAppStore((s) => s.ownPrompts);
   const len = useAppStore((s) => s.len);
-  const bumpShuffle = useAppStore((s) => s.bumpShuffle);
 
   const p = dailyPrompt(goals, takes, shuffle, ownPrompts);
-  // Alternate cue using day-of-month from ISO date helper (pure relative to store tick)
   const dayNum = (takes[0]?.date || '2026-01-01').slice(-2);
   const dayParity = Number(dayNum) || 1;
   const cue =
@@ -91,6 +154,17 @@ export default function StudioScreen() {
       ? SPEAKING_CUES[dayParity % SPEAKING_CUES.length]
       : mainGoal(goals).cue;
   const catLabel = CAT_LABEL[p.cat] || p.cat;
+  const cards = useMemo(() => situationCards(goals), [goals]);
+  const practisedByCat = useMemo(() => {
+    const map: Record<string, Set<string>> = {};
+    for (const t of takes) {
+      const prompt = PROMPTS.find((x) => x.id === t.pid);
+      if (!prompt) continue;
+      if (!map[prompt.cat]) map[prompt.cat] = new Set();
+      map[prompt.cat].add(prompt.id);
+    }
+    return map;
+  }, [takes]);
 
   return (
     <Screen safeBottom={false} bottomExtra={28} contentStyle={styles.content}>
@@ -127,55 +201,16 @@ export default function StudioScreen() {
             style={styles.flexBtn}
           />
           <Pressable
-            onPress={bumpShuffle}
+            onPress={() => router.push('/focus' as never)}
             style={({ pressed }) => [
               styles.newPrompt,
               pressed && { opacity: 0.88 },
             ]}
           >
-            <Text style={styles.newPromptText}>New prompt</Text>
+            <Text style={styles.newPromptText}>Change focus</Text>
           </Pressable>
         </View>
       </LinearGradient>
-
-      <Card style={styles.cueCard}>
-        <Text style={styles.cueTitle}>Your speaking cue</Text>
-        <P style={{ marginTop: 8, fontSize: 15.5 }}>{cue}</P>
-        <Pressable onPress={() => router.push('/plan')} style={styles.linkBtn}>
-          <Text style={styles.linkText}>Review my practice plan</Text>
-        </Pressable>
-      </Card>
-
-      <View style={styles.situHeader}>
-        <Text style={styles.situHeading}>Practice by situation</Text>
-        <Pressable onPress={() => router.push('/(tabs)/prompts')}>
-          <Text style={styles.linkText}>All prompts</Text>
-        </Pressable>
-      </View>
-
-      <View style={styles.situList}>
-        {SITUATIONS.map((s) => (
-          <Pressable
-            key={s.cat}
-            onPress={() =>
-              router.push({
-                pathname: '/(tabs)/prompts',
-                params: { cat: s.cat },
-              })
-            }
-            style={({ pressed }) => [
-              styles.situRow,
-              pressed && { opacity: 0.9 },
-            ]}
-          >
-            <SituationArt kind={s.cat as 'Everyday' | 'Interviews' | 'Pitching'} />
-            <View style={styles.situCopy}>
-              <Text style={styles.situTitle}>{s.title}</Text>
-              <Text style={styles.situDesc}>{s.desc}</Text>
-            </View>
-          </Pressable>
-        ))}
-      </View>
 
       <View style={styles.ownBox}>
         <Text style={styles.ownTitle}>Bring your own situation</Text>
@@ -190,10 +225,73 @@ export default function StudioScreen() {
         />
       </View>
 
-      <View style={styles.footer}>
-        <Pressable onPress={() => router.push('/plan')}>
-          <Text style={styles.footerLink}>My practice plan</Text>
+      <Card style={styles.cueCard}>
+        <Text style={styles.cueTitle}>Your speaking cue</Text>
+        <P style={{ marginTop: 8, fontSize: 15.5 }}>{cue}</P>
+        <Pressable
+          onPress={() => router.push('/plan')}
+          style={({ pressed }) => [
+            styles.reviewPlan,
+            pressed && { opacity: 0.85 },
+          ]}
+        >
+          <Text style={styles.reviewPlanText}>Review my practice plan</Text>
         </Pressable>
+      </Card>
+
+      <View style={styles.situHeader}>
+        <Text style={styles.situHeading}>Practice by situation</Text>
+      </View>
+
+      <View style={styles.situList}>
+        {cards.map(({ cat, tag }) => {
+          const meta = SITUATION_META[cat] || SITUATION_META.Everyday;
+          const total = Math.min(
+            PROMPTS.filter((x) => x.cat === cat).length || 8,
+            8
+          );
+          const done = practisedByCat[cat]?.size || 0;
+          const isNew = done === 0;
+          const progress = total ? Math.min(done / total, 1) : 0;
+          return (
+            <Pressable
+              key={cat}
+              onPress={() =>
+                router.push({
+                  pathname: '/(tabs)/prompts',
+                  params: { cat },
+                })
+              }
+              style={({ pressed }) => [
+                styles.situRow,
+                pressed && { opacity: 0.9 },
+              ]}
+            >
+              <SituationArt kind={meta.art} />
+              <View style={styles.situCopy}>
+                <View style={styles.situTitleRow}>
+                  <Text style={styles.situTitle}>{meta.title}</Text>
+                  {isNew ? <Text style={styles.newTag}>New</Text> : null}
+                </View>
+                {tag ? <Text style={styles.focusTag}>{tag}</Text> : null}
+                <Text style={styles.situDesc}>{meta.desc}</Text>
+                <View style={styles.progressMeta}>
+                  <Text style={styles.progressTag}>
+                    {done} of {total} practised
+                  </Text>
+                  <View style={styles.progressTrack}>
+                    <View
+                      style={[
+                        styles.progressFill,
+                        { width: `${progress * 100}%` },
+                      ]}
+                    />
+                  </View>
+                </View>
+              </View>
+            </Pressable>
+          );
+        })}
       </View>
     </Screen>
   );
@@ -201,140 +299,147 @@ export default function StudioScreen() {
 
 function makeStyles(c: ThemeColors) {
   return StyleSheet.create({
-    content: { gap: 18 },
-    title: { marginTop: 6, letterSpacing: -1.4 },
+    content: { gap: 18, paddingBottom: 8 },
+    title: { marginTop: 4 },
     challenge: {
       borderRadius: 24,
-      paddingVertical: 22,
-      paddingHorizontal: 20,
+      padding: 20,
       overflow: 'hidden',
-      position: 'relative',
+      minHeight: 210,
+      justifyContent: 'flex-end',
+      gap: 8,
     },
     challengeQ: {
-      fontSize: FontSize.hero,
       fontFamily: Fonts.extraBold,
-      letterSpacing: -1.4,
-      lineHeight: 36,
+      fontSize: 24,
+      lineHeight: 28,
       color: Brand.white,
-      marginVertical: 12,
-      maxWidth: 300,
+      letterSpacing: -0.4,
+      maxWidth: 240,
     },
-    challengeMeta: { fontSize: FontSize.body, color: '#DCE6F7' },
+    challengeMeta: {
+      fontFamily: Fonts.semiBold,
+      fontSize: FontSize.sm,
+      color: '#A9C2F0',
+    },
     challengeActions: {
       flexDirection: 'row',
       gap: 10,
-      marginTop: 20,
-      flexWrap: 'wrap',
-    },
-    flexBtn: { flex: 1, minWidth: 140, minHeight: 50 },
-    newPrompt: {
-      minHeight: 50,
-      paddingHorizontal: 18,
-      borderRadius: 16,
-      borderWidth: 1.5,
-      borderColor: '#8EA6D6',
+      marginTop: 8,
       alignItems: 'center',
-      justifyContent: 'center',
+    },
+    flexBtn: { flex: 1 },
+    newPrompt: {
+      paddingVertical: 12,
+      paddingHorizontal: 14,
+      borderRadius: 14,
+      borderWidth: 1.5,
+      borderColor: 'rgba(255,255,255,0.35)',
     },
     newPromptText: {
       color: Brand.white,
       fontFamily: Fonts.bold,
-      fontSize: FontSize.lg,
+      fontSize: 14,
     },
-    cueCard: { borderRadius: 22, padding: 20 },
+    cueCard: { gap: 0 },
     cueTitle: {
-      fontSize: FontSize.display,
       fontFamily: Fonts.extraBold,
-      letterSpacing: -1.2,
+      fontSize: 16,
       color: c.text,
     },
-    linkBtn: { marginTop: 12, alignSelf: 'flex-start' },
-    linkText: {
+    reviewPlan: { marginTop: 12, alignSelf: 'flex-start' },
+    reviewPlanText: {
       fontFamily: Fonts.bold,
-      fontSize: FontSize.lg,
+      fontSize: 14,
       color: Brand.blue,
     },
     situHeader: {
       flexDirection: 'row',
-      alignItems: 'center',
       justifyContent: 'space-between',
+      alignItems: 'center',
       marginTop: 4,
     },
     situHeading: {
-      fontSize: FontSize.xl,
       fontFamily: Fonts.extraBold,
-      letterSpacing: -0.6,
+      fontSize: 17,
       color: c.text,
     },
-    situList: { gap: 12 },
+    situList: { gap: 10 },
     situRow: {
       flexDirection: 'row',
+      gap: 14,
       alignItems: 'center',
-      gap: 16,
-      padding: 14,
-      borderRadius: 20,
       backgroundColor: c.card,
+      borderRadius: 18,
       borderWidth: 1,
       borderColor: c.line,
+      padding: 10,
+      paddingRight: 14,
     },
-    situArt: {
-      width: 72,
-      height: 58,
-      borderRadius: 12,
+    situCopy: { flex: 1, gap: 4 },
+    situTitleRow: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      alignItems: 'center',
+      gap: 8,
     },
-    situCopy: { flex: 1 },
     situTitle: {
-      fontFamily: Fonts.extraBold,
-      fontSize: FontSize.xl,
-      letterSpacing: -0.6,
+      flex: 1,
+      fontFamily: Fonts.bold,
+      fontSize: 15.5,
       color: c.text,
     },
+    focusTag: {
+      fontFamily: Fonts.semiBold,
+      fontSize: 11,
+      color: Brand.blue,
+    },
     situDesc: {
-      fontSize: FontSize.md,
-      color: c.muted,
-      marginTop: 3,
-      lineHeight: 20,
       fontFamily: Fonts.regular,
+      fontSize: 13.5,
+      color: c.muted,
+    },
+    newTag: {
+      fontFamily: Fonts.bold,
+      fontSize: 11,
+      color: Brand.coral,
+    },
+    progressMeta: { gap: 5, marginTop: 2 },
+    progressTag: {
+      fontFamily: Fonts.semiBold,
+      fontSize: 11,
+      color: c.muted,
+    },
+    progressTrack: {
+      height: 3,
+      borderRadius: 2,
+      backgroundColor: c.line,
+      overflow: 'hidden',
+    },
+    progressFill: {
+      height: 3,
+      borderRadius: 2,
+      backgroundColor: Brand.blue,
     },
     ownBox: {
-      backgroundColor: c.softBtn,
-      borderWidth: 1.5,
+      backgroundColor: c.card,
+      borderRadius: 20,
+      borderWidth: 1,
       borderColor: c.line,
-      borderRadius: 22,
-      padding: 20,
+      padding: 16,
+      gap: 8,
     },
     ownTitle: {
-      fontSize: FontSize.title,
       fontFamily: Fonts.extraBold,
-      letterSpacing: -0.8,
+      fontSize: 16,
       color: c.text,
     },
     ownDesc: {
-      fontSize: FontSize.body,
-      lineHeight: 22,
-      marginTop: 4,
-      color: c.muted,
       fontFamily: Fonts.regular,
+      fontSize: 14,
+      color: c.muted,
+      lineHeight: 20,
     },
-    ownBtn: {
-      width: 'auto',
-      alignSelf: 'flex-start',
-      marginTop: 14,
-      borderWidth: 0,
-    },
-    footer: {
-      flexDirection: 'row',
-      justifyContent: 'flex-end',
-      alignItems: 'center',
-      borderTopWidth: 1,
-      borderTopColor: c.line,
-      paddingTop: 14,
-      marginTop: 4,
-    },
-    footerLink: {
-      fontSize: FontSize.md,
-      fontFamily: Fonts.bold,
-      color: Brand.blue,
-    },
+    ownBtn: { marginTop: 4 },
   });
 }

@@ -16,18 +16,23 @@ import { H1, P } from '@/components/ui/Typography';
 import { CATS } from '@/constants/room';
 import { Brand, Fonts, type ThemeColors } from '@/constants/theme';
 import { useThemeColors } from '@/hooks/use-theme';
+import { mainGoal } from '@/content/goals';
 import { PROMPTS } from '@/content/prompts';
 import { useAppStore } from '@/store/app-store';
-
-const CAT_KEYS = ['All', ...Object.keys(CATS)];
 
 export default function PromptsScreen() {
   const c = useThemeColors();
   const styles = makeStyles(c);
   const params = useLocalSearchParams<{ cat?: string }>();
+  const goals = useAppStore((s) => s.goals);
+  const mainCat = mainGoal(goals).cat;
+  const catKeys = useMemo(() => {
+    const rest = Object.keys(CATS).filter((k) => k !== mainCat);
+    return [mainCat, 'All', ...rest];
+  }, [mainCat]);
   const [search, setSearch] = useState('');
   const [catOverride, setCatOverride] = useState<string | null>(null);
-  const cat = catOverride ?? params.cat ?? 'All';
+  const cat = catOverride ?? params.cat ?? mainCat;
   const takes = useAppStore((s) => s.takes);
   const done = useMemo(() => new Set(takes.map((t) => t.pid)), [takes]);
 
@@ -57,7 +62,7 @@ export default function PromptsScreen() {
         showsHorizontalScrollIndicator={false}
         contentContainerStyle={styles.chips}
       >
-        {CAT_KEYS.map((key) => (
+        {catKeys.map((key) => (
           <Chip
             key={key}
             label={key}
@@ -118,34 +123,30 @@ export default function PromptsScreen() {
 
 function makeStyles(c: ThemeColors) {
   return StyleSheet.create({
-    content: { gap: 12 },
-    searchCard: {
-      paddingVertical: 4,
-      paddingHorizontal: 14,
-      borderRadius: 14,
-    },
+    content: { gap: 14 },
+    searchCard: { paddingVertical: 4, paddingHorizontal: 12 },
     searchInput: {
-      fontSize: 15,
       fontFamily: Fonts.regular,
+      fontSize: 15,
       color: c.text,
       paddingVertical: 10,
     },
-    chips: { gap: 7, paddingBottom: 2 },
-    list: { gap: 8 },
+    chips: { gap: 8, paddingRight: 8 },
+    list: { gap: 10 },
     row: {
       backgroundColor: c.card,
+      borderRadius: 16,
       borderWidth: 1,
       borderColor: c.line,
-      borderRadius: 20,
       padding: 14,
-      gap: 8,
+      gap: 10,
     },
     rowTop: {
       flexDirection: 'row',
       justifyContent: 'space-between',
       alignItems: 'center',
     },
-    catChip: { paddingVertical: 4, paddingHorizontal: 10 },
+    catChip: { alignSelf: 'flex-start' },
     dots: { flexDirection: 'row', gap: 4 },
     dot: {
       width: 7,
@@ -157,30 +158,18 @@ function makeStyles(c: ThemeColors) {
     rowBottom: {
       flexDirection: 'row',
       justifyContent: 'space-between',
-      alignItems: 'center',
-      gap: 8,
+      gap: 12,
+      alignItems: 'flex-start',
     },
     q: {
       flex: 1,
-      fontFamily: Fonts.bold,
-      fontSize: 15.5,
-      lineHeight: 21,
-      color: c.text,
-    },
-    meta: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 6,
-    },
-    check: {
-      color: Brand.teal,
-      fontFamily: Fonts.bold,
-      fontSize: 16,
-    },
-    secs: {
-      fontSize: 12,
-      color: c.muted,
       fontFamily: Fonts.semiBold,
+      fontSize: 15.5,
+      color: c.text,
+      lineHeight: 21,
     },
+    meta: { alignItems: 'flex-end', gap: 4 },
+    check: { color: Brand.teal, fontFamily: Fonts.bold },
+    secs: { fontFamily: Fonts.semiBold, fontSize: 12, color: c.muted },
   });
 }

@@ -6,7 +6,7 @@ import Svg, { Path } from 'react-native-svg';
 import { Icon, type IconName } from '@/components/ui/Icon';
 import { Brand, Fonts, FontSize } from '@/constants/theme';
 import { useThemeColors } from '@/hooks/use-theme';
-import { dailyPrompt } from '@/lib/daily';
+import { dailyPrompt, weakRetakeTarget } from '@/lib/daily';
 import { useAppStore } from '@/store/app-store';
 
 const TAB_META: Record<string, { label: string; icon: IconName }> = {
@@ -28,7 +28,6 @@ export function BottomTabBar({
   insets,
 }: BottomTabBarProps) {
   const c = useThemeColors();
-  const profileName = useAppStore((s) => s.name);
   const goals = useAppStore((s) => s.goals);
   const takes = useAppStore((s) => s.takes);
   const shuffle = useAppStore((s) => s.shuffle);
@@ -46,6 +45,14 @@ export function BottomTabBar({
   });
 
   function startPractice() {
+    const weak = weakRetakeTarget(takes);
+    if (weak) {
+      router.push({
+        pathname: '/prepare',
+        params: { pid: weak.pid, take: '2', guide: '1' },
+      });
+      return;
+    }
     const prompt = dailyPrompt(goals, takes, shuffle, ownPrompts);
     router.push(`/prepare?pid=${prompt.id}`);
   }
@@ -92,10 +99,7 @@ export function BottomTabBar({
             const meta = TAB_META[route.name];
             const focused = state.routes[state.index]?.key === route.key;
             const color = focused ? c.text : c.soft;
-            const label =
-              route.name === 'profile' && profileName.trim()
-                ? profileName.trim().split(/\s+/)[0]
-                : meta.label;
+            const label = meta.label;
 
             return (
               <View key={route.key} style={styles.slot}>

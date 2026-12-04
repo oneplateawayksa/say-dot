@@ -1,6 +1,6 @@
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
-import { StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { RoomLetter } from '@/components/room/RoomLetter';
 import { Button } from '@/components/ui/Button';
@@ -49,11 +49,17 @@ export default function PlanScreen() {
         end={{ x: 1, y: 1 }}
         style={styles.focus}
       >
-        <K mono style={{ color: '#A9C2F0' }}>
-          Focus
-        </K>
+        <View style={styles.focusTop}>
+          <K mono style={{ color: '#A9C2F0' }}>
+            Focus
+          </K>
+          <Pressable onPress={() => router.push('/focus' as never)}>
+            <Text style={styles.changeFocus}>Change focus</Text>
+          </Pressable>
+        </View>
         <Text style={styles.focusTitle}>
-          {goals.join(' · ') || 'Speaking with confidence'}
+          {goals[0] || 'Speaking with confidence'}
+          {goals.length > 1 ? ` · +${goals.length - 1}` : ''}
         </Text>
         <Text style={styles.focusBody}>{g.focus}</Text>
       </LinearGradient>
@@ -101,6 +107,16 @@ function makeStyles(c: ThemeColors) {
     focus: {
       borderRadius: 22,
       padding: 20,
+    },
+    focusTop: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      alignItems: 'center',
+    },
+    changeFocus: {
+      fontFamily: Fonts.bold,
+      fontSize: 13,
+      color: '#DCE6F7',
     },
     focusTitle: {
       fontSize: 22,

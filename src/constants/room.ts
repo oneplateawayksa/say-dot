@@ -87,6 +87,7 @@ export const CATS: Record<string, CatMeta> = {
   Interviews: { tint: '#D7F2EC', fg: '#0B5F51', icon: 'case' },
   Meetings: { tint: '#E1E5EE', fg: Colors.navy, icon: 'users' },
   Pitching: { tint: '#DCE5FF', fg: '#0028A8', icon: 'bulb' },
+  Feelings: { tint: '#FFE4DC', fg: '#8A2E17', icon: 'heart' },
   Everyday: { tint: '#DDF0FD', fg: '#0B4F86', icon: 'chat' },
   Difficult: { tint: '#FFE4DC', fg: '#8A2E17', icon: 'heart' },
   Networking: { tint: '#DDF0FD', fg: '#0B4F86', icon: 'users' },

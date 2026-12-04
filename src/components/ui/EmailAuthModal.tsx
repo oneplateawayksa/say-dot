@@ -141,9 +141,9 @@ export function EmailAuthForm({
         style={styles.switchRow}
       >
         <Text style={styles.switchText}>
-          {isLogin ? "Don't have an account? " : 'Already have an account? '}
+          {isLogin ? 'New here? ' : 'Already have an account? '}
           <Text style={styles.switchLink}>
-            {isLogin ? 'Sign up' : 'Log in'}
+            {isLogin ? 'Create an account' : 'Log in'}
           </Text>
         </Text>
       </Pressable>

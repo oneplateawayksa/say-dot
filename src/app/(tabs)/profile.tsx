@@ -79,7 +79,12 @@ export default function ProfileScreen() {
       </View>
 
       <Card style={styles.focusCard}>
-        <K>Focus areas</K>
+        <View style={styles.focusHead}>
+          <K>Focus areas</K>
+          <Pressable onPress={() => router.push('/focus' as never)}>
+            <Text style={styles.changeLink}>Change</Text>
+          </Pressable>
+        </View>
         <View style={styles.chips}>
           {goals.length ? (
             goals.map((g) => <Chip key={g} label={g} />)
@@ -209,6 +214,16 @@ function makeStyles(c: ThemeColors) {
     focusCard: {
       backgroundColor: c.pale,
       borderWidth: 0,
+    },
+    focusHead: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      alignItems: 'center',
+    },
+    changeLink: {
+      fontFamily: Fonts.bold,
+      fontSize: FontSize.sm,
+      color: Brand.blue,
     },
     chips: {
       flexDirection: 'row',

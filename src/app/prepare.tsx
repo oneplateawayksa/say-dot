@@ -17,16 +17,26 @@ import { CATS, STEPS } from '@/constants/room';
 import { Brand, Fonts, type ThemeColors } from '@/constants/theme';
 import { useThemeColors } from '@/hooks/use-theme';
 import { getPrompt } from '@/content/prompts';
+import { nextPromptInCategory } from '@/lib/daily';
 import { useAppStore } from '@/store/app-store';
 
 export default function PrepareScreen() {
   const c = useThemeColors();
   const styles = makeStyles(c);
-  const { pid } = useLocalSearchParams<{ pid: string }>();
+  const { pid, take, guide } = useLocalSearchParams<{
+    pid: string;
+    take?: string;
+    guide?: string;
+  }>();
   const ownPrompts = useAppStore((s) => s.ownPrompts);
+  const goals = useAppStore((s) => s.goals);
+  const takes = useAppStore((s) => s.takes);
   const p = useMemo(() => getPrompt(pid || '', ownPrompts), [pid, ownPrompts]);
   const [notes, setNotes] = useState(['', '', '', '']);
   const [showOpener, setShowOpener] = useState(false);
+  const takeNum = Number(take) || 1;
+  const withGuide =
+    takeNum >= 2 || guide === '1' || guide === 'true';
 
   if (!p) {
     return (
@@ -41,6 +51,18 @@ export default function PrepareScreen() {
   const title = p.own
     ? p.q.replace(/^Your situation:\s*/, '')
     : p.q;
+
+  function changePrompt() {
+    const next = nextPromptInCategory(p!, takes, ownPrompts);
+    router.replace({
+      pathname: '/prepare',
+      params: {
+        pid: next.id,
+        take: String(takeNum),
+        ...(withGuide ? { guide: '1' } : {}),
+      },
+    });
+  }
 
   return (
     <Screen>
@@ -60,50 +82,68 @@ export default function PrepareScreen() {
         <View style={{ width: 40 }} />
       </View>
 
-      <K>{p.own ? 'You’re rehearsing' : 'They ask'}</K>
+      <View style={styles.askRow}>
+        <K>{p.own ? 'You’re rehearsing' : 'They ask'}</K>
+        {!p.own ? (
+          <Pressable onPress={changePrompt}>
+            <Text style={styles.changeLink}>Change</Text>
+          </Pressable>
+        ) : null}
+      </View>
       <H1 size={p.own ? 20 : 26} style={{ marginTop: -10 }}>
         {title}
       </H1>
 
-      <View style={styles.top}>
-        <Text style={styles.h2}>Plan with R.O.O.M.</Text>
-        <Sm style={{ fontFamily: Fonts.semiBold }}>Optional</Sm>
-      </View>
-
-      <View style={styles.list}>
-        {STEPS.map((s, i) => (
-          <View key={s.key} style={styles.noteRow}>
-            <RoomLetter step={s} size={30} />
-            <View style={{ flex: 1 }}>
-              <Text style={styles.noteName}>{s.name}</Text>
-              <TextInput
-                value={notes[i]}
-                onChangeText={(v) => {
-                  const next = [...notes];
-                  next[i] = v;
-                  setNotes(next);
-                }}
-                placeholder={p.hint[i]}
-                placeholderTextColor={c.soft}
-                style={styles.noteInput}
-              />
-            </View>
-          </View>
-        ))}
-      </View>
-
-      {showOpener ? (
-        <Text style={styles.opener}>
-          Try opening with:{' '}
-          <Text style={{ fontFamily: Fonts.bold }}>{p.opener}</Text>
-        </Text>
+      {withGuide ? (
+        <View style={styles.guideCard}>
+          <Text style={styles.guideTitle}>Your guide · say it your way</Text>
+          <Text style={styles.guideBody}>{p.model}</Text>
+          <Sm style={{ marginTop: 8 }}>
+            Use this as a guide, not a script. Make it sound like you.
+          </Sm>
+        </View>
       ) : (
-        <Button
-          title="Need a first line?"
-          variant="ghost"
-          onPress={() => setShowOpener(true)}
-          style={{ alignSelf: 'flex-start', paddingHorizontal: 0, minHeight: 36 }}
-        />
+        <>
+          <View style={styles.top}>
+            <Text style={styles.h2}>Plan with R.O.O.M.</Text>
+          </View>
+
+          <View style={styles.list}>
+            {STEPS.map((s, i) => (
+              <View key={s.key} style={styles.noteRow}>
+                <RoomLetter step={s} size={30} />
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.noteName}>{s.name}</Text>
+                  <TextInput
+                    value={notes[i]}
+                    onChangeText={(v) => {
+                      const next = [...notes];
+                      next[i] = v;
+                      setNotes(next);
+                    }}
+                    placeholder={p.hint[i]}
+                    placeholderTextColor={c.soft}
+                    style={styles.noteInput}
+                  />
+                </View>
+              </View>
+            ))}
+          </View>
+
+          {showOpener ? (
+            <Text style={styles.opener}>
+              Try opening with:{' '}
+              <Text style={{ fontFamily: Fonts.bold }}>{p.opener}</Text>
+            </Text>
+          ) : (
+            <Button
+              title="Need a first line?"
+              variant="ghost"
+              onPress={() => setShowOpener(true)}
+              style={{ alignSelf: 'flex-start', paddingHorizontal: 0, minHeight: 36 }}
+            />
+          )}
+        </>
       )}
 
       <View style={{ flex: 1 }} />
@@ -117,12 +157,17 @@ export default function PrepareScreen() {
             pathname: '/record',
             params: {
               pid: p.id,
-              take: '1',
-              notes: JSON.stringify(notes),
+              take: String(takeNum),
+              notes: JSON.stringify(withGuide ? ['', '', '', ''] : notes),
             },
           })
         }
       />
+      {goals[0] === 'Saying how I feel' && p.cat === 'Feelings' ? (
+        <Sm style={{ textAlign: 'center' }}>
+          Name the feeling, what happened, “I felt…”, then ask for what you need.
+        </Sm>
+      ) : null}
     </Screen>
   );
 }
@@ -133,6 +178,16 @@ function makeStyles(c: ThemeColors) {
       flexDirection: 'row',
       justifyContent: 'space-between',
       alignItems: 'center',
+    },
+    askRow: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      alignItems: 'center',
+    },
+    changeLink: {
+      fontFamily: Fonts.bold,
+      fontSize: 14,
+      color: Brand.blue,
     },
     close: {
       width: 40,
@@ -181,6 +236,25 @@ function makeStyles(c: ThemeColors) {
     opener: {
       fontSize: 14,
       fontFamily: Fonts.regular,
+      color: c.text,
+    },
+    guideCard: {
+      backgroundColor: c.card,
+      borderRadius: 18,
+      borderWidth: 1,
+      borderColor: c.line,
+      padding: 16,
+      gap: 6,
+    },
+    guideTitle: {
+      fontFamily: Fonts.extraBold,
+      fontSize: 15,
+      color: c.text,
+    },
+    guideBody: {
+      fontFamily: Fonts.regular,
+      fontSize: 15,
+      lineHeight: 22,
       color: c.text,
     },
     recDot: {

@@ -4,6 +4,7 @@ export type CategoryName =
   | 'Interviews'
   | 'Meetings'
   | 'Pitching'
+  | 'Feelings'
   | 'Everyday'
   | 'Difficult'
   | 'Networking'
@@ -13,6 +14,7 @@ export type GoalName =
   | 'Job interviews'
   | 'Leading meetings'
   | 'Pitching ideas'
+  | 'Saying how I feel'
   | 'Everyday conversation'
   | 'Difficult conversations'
   | 'Networking'
@@ -73,7 +75,7 @@ export type AppSettings = {
 
 export type PersistedState = {
   onboarded: boolean;
-  /** Device-level: 12-step tour finished; survives logout/restarts. */
+  /** Device-level: onboarding tour finished; survives logout/restarts. */
   onboardingComplete: boolean;
   step: number;
   goals: GoalName[];

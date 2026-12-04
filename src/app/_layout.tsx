@@ -20,6 +20,7 @@ import { AuthProvider } from '@/providers/AuthProvider';
 import { useAppStore } from '@/store/app-store';
 
 SplashScreen.preventAutoHideAsync();
+SplashScreen.setOptions({ duration: 400, fade: true });
 
 function RootNavigator() {
   const c = useThemeColors();
@@ -50,6 +51,7 @@ function RootNavigator() {
         <Stack.Screen name="feedback" />
         <Stack.Screen name="compare" />
         <Stack.Screen name="plan" />
+        <Stack.Screen name="focus" />
         <Stack.Screen name="own" />
         <Stack.Screen name="settings" />
         <Stack.Screen name="report" />

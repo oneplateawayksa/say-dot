@@ -1,9 +1,12 @@
 import { Redirect } from 'expo-router';
-import { ActivityIndicator, View } from 'react-native';
+import { useEffect, useState } from 'react';
 
-import { Brand } from '@/constants/theme';
+import { Splash } from '@/components/ui/Splash';
 import { useAuth } from '@/providers/AuthProvider';
 import { useAppStore } from '@/store/app-store';
+
+/** Hold long enough for the logo intro + first beat to land. */
+const SPLASH_MIN_MS = 1400;
 
 export default function Index() {
   const { ready, configured, session } = useAuth();
@@ -12,28 +15,23 @@ export default function Index() {
   const onboardingComplete = useAppStore((s) => s.onboardingComplete);
   const member = useAppStore((s) => s.member);
   const editingSchedule = useAppStore((s) => s.editingSchedule);
+  const [splashDone, setSplashDone] = useState(false);
 
-  if (!hydrated || !ready) {
-    return (
-      <View
-        style={{
-          flex: 1,
-          alignItems: 'center',
-          justifyContent: 'center',
-          backgroundColor: Brand.navy,
-        }}
-      >
-        <ActivityIndicator color={Brand.blue2} size="large" />
-      </View>
-    );
+  useEffect(() => {
+    const t = setTimeout(() => setSplashDone(true), SPLASH_MIN_MS);
+    return () => clearTimeout(t);
+  }, []);
+
+  if (!hydrated || !ready || !splashDone) {
+    return <Splash />;
   }
 
-  // First launch: full 12-step onboarding tour
+  // First launch: full onboarding tour
   if (!onboardingComplete) {
     return <Redirect href="/(onboarding)" />;
   }
 
-  // Returning users without a session: auth screen (onboarding step 11)
+  // Returning users without a session: dedicated log-in screen
   if (configured && !session) {
     return <Redirect href="/(onboarding)" />;
   }

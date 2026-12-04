@@ -4,6 +4,40 @@ import { STEPS } from '@/constants/room';
 import { Colors, Fonts } from '@/constants/theme';
 import type { RoomStepKey } from '@/types';
 
+const HEDGE_WORDS = new Set([
+  'maybe',
+  'probably',
+  'sorry',
+  'just',
+  'perhaps',
+  'guess',
+]);
+const HEDGE_PHRASES = [
+  'i think',
+  'i guess',
+  "i'm not sure",
+  'im not sure',
+  'i might be wrong',
+];
+
+function hedgeFlags(tokens: string[]): boolean[] {
+  const flags = tokens.map(() => false);
+  const lower = tokens.map((t) => t.toLowerCase().replace(/[^a-z']/g, ''));
+  for (let i = 0; i < lower.length; i++) {
+    if (HEDGE_WORDS.has(lower[i])) flags[i] = true;
+    for (const phrase of HEDGE_PHRASES) {
+      const parts = phrase.split(' ');
+      if (
+        parts.every((p, j) => lower[i + j] === p) &&
+        parts.length > 0
+      ) {
+        for (let j = 0; j < parts.length; j++) flags[i + j] = true;
+      }
+    }
+  }
+  return flags;
+}
+
 export function ColorTranscript({
   text,
   segs,
@@ -13,11 +47,25 @@ export function ColorTranscript({
 }) {
   const raw = text.split(/\s+/).filter(Boolean);
   const byKey = Object.fromEntries(STEPS.map((s) => [s.key, s]));
+  const hedges = hedgeFlags(raw);
 
   return (
     <View>
       <Text style={styles.body}>
         {raw.map((tok, i) => {
+          if (hedges[i]) {
+            return (
+              <Text
+                key={i}
+                style={{
+                  color: Colors.coral,
+                  textDecorationLine: 'underline',
+                }}
+              >
+                {tok}{' '}
+              </Text>
+            );
+          }
           const k = segs[i];
           if (!k) {
             return (
@@ -52,6 +100,10 @@ export function ColorTranscript({
         <View style={styles.legItem}>
           <View style={[styles.swatch, { backgroundColor: '#C3CCDA' }]} />
           <Text style={styles.legText}>Filler</Text>
+        </View>
+        <View style={styles.legItem}>
+          <View style={[styles.swatch, { backgroundColor: Colors.coral }]} />
+          <Text style={styles.legText}>Hedge</Text>
         </View>
       </View>
     </View>
