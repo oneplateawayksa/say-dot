@@ -23,7 +23,7 @@ const SITUATION_META: Record<
 > = {
   Feelings: {
     title: 'Saying how I feel',
-    desc: 'Name the feeling without blame.',
+    desc: 'Say it honestly, without blaming.',
     bg: '#FFE4DC',
     art: 'Feelings',
   },

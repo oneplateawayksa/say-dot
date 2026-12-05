@@ -77,19 +77,19 @@ export const GOAL: Record<GoalName, GoalContent> = {
   },
   'Saying how I feel': {
     cat: 'Feelings',
-    head: 'Feelings land better when you own them.',
-    body: 'Blame makes people defend. Naming the feeling, what happened, and what you need keeps the door open.',
+    head: 'Feelings land better when they’re clear.',
+    body: 'Most arguments aren’t about the feeling. They’re about how it came out. R.O.O.M. helps you say it honestly, without blaming.',
     ask: 'You’re annoyed I cancelled, aren’t you?',
     ramble:
-      'Well, yeah, because you always do this. You never think about anyone else. It’s so selfish…',
+      'No, it’s fine, honestly… I just thought, like, you always do this, so whatever.',
     room: [
-      ['I felt hurt when the plans changed last minute.', 'reason'],
-      ['I’d already cleared the evening and was looking forward to it.', 'organise'],
-      ['I’m not blaming you — I just want to be honest.', 'own'],
-      ['Next time, can we check before we cancel?', 'move'],
+      ['I felt let down when you cancelled tonight.', 'reason'],
+      ['I’d cleared my evening, and it’s the third time this month.', 'organise'],
+      ['I’d rather be honest than go quiet.', 'own'],
+      ['Can we pick a day this week that works for us both?', 'move'],
     ],
-    cue: 'Name the feeling, then ask for what you need.',
-    focus: 'Say how you feel without blaming.',
+    cue: 'Name the feeling first. Say “I felt”, not “you always”.',
+    focus: 'Say how you feel clearly, without blaming.',
     first: 'f1',
   },
   'Everyday conversation': {

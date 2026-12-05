@@ -122,14 +122,17 @@ export const useAppStore = create<AppStore>()(
         }
         const s = get();
         const step = Number(s.step);
-        // Build 17: removed old Relationships page; Save plan=10, Membership=11, Login=0
+        // No Welcome: Goals=1 … Relationships=9, Save=10, Membership=11, Login=0
+        // Prior 12-step flow (Welcome=1) shifts down when step >= 2
         let migratedStep = step;
-        if (step === 12) migratedStep = 11;
-        else if (step === 11 && !(s.onboardingComplete || s.onboarded)) {
-          migratedStep = 10;
-        } else if (step === 10 && !(s.onboardingComplete || s.onboarded)) {
-          // Mid-tour users who were on removed Relationships → Save plan
-          migratedStep = 10;
+        if (!(s.onboardingComplete || s.onboarded) && !s.editingSchedule) {
+          if (step >= 2 && step <= 12) migratedStep = Math.min(11, step - 1);
+        } else if (
+          (s.onboardingComplete || s.onboarded) &&
+          !s.member &&
+          (step === 12 || step === 11)
+        ) {
+          migratedStep = 11;
         }
 
         const onboardingComplete =
@@ -137,7 +140,7 @@ export const useAppStore = create<AppStore>()(
           s.onboarded ||
           migratedStep === 0 ||
           (s.onboardingComplete === false &&
-            (step === 11 || step === 12) &&
+            (step === 10 || step === 11 || step === 12) &&
             Boolean(s.name));
         let nextStep = migratedStep;
         if (onboardingComplete && !s.onboarded && !s.editingSchedule) {

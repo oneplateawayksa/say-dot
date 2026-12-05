@@ -39,6 +39,7 @@ import { useAppStore } from '@/store/app-store';
 import type { DayName } from '@/types';
 
 const OB_TOTAL = 11;
+const MEMBERSHIP_STEP = 11;
 const DAYS: DayName[] = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const LOGIN_STEP = 0;
 
@@ -152,15 +153,15 @@ export default function OnboardingScreen() {
         return;
       }
       // Signed in but still needs membership — keep them on paywall
-      if ((!onboarded || !member) && n !== 11) {
-        setStep(11);
+      if ((!onboarded || !member) && n !== MEMBERSHIP_STEP) {
+        setStep(MEMBERSHIP_STEP);
       }
       return;
     }
 
     if (!onboarded) {
       if (n === LOGIN_STEP) return;
-      if (!Number.isFinite(n) || n < 1 || n > 11) setStep(1);
+      if (!Number.isFinite(n) || n < 1 || n > MEMBERSHIP_STEP) setStep(1);
     }
   }, [
     onboarded,
@@ -176,7 +177,7 @@ export default function OnboardingScreen() {
   const safeStep =
     rawStep === LOGIN_STEP
       ? LOGIN_STEP
-      : Math.min(11, Math.max(1, rawStep || 1));
+      : Math.min(MEMBERSHIP_STEP, Math.max(1, rawStep || 1));
   const back = () => {
     // After the tour is done, do not walk back into steps 1–9
     if (onboardingComplete && safeStep !== LOGIN_STEP) return;
@@ -231,7 +232,7 @@ export default function OnboardingScreen() {
 
     setName(displayName);
     await pushOnboardingToRemote();
-    next(11);
+    next(MEMBERSHIP_STEP);
   };
 
   const continueAuth = async (provider: AuthProvider) => {
@@ -289,60 +290,6 @@ export default function OnboardingScreen() {
     }
   };
 
-  /* 1 · Welcome */
-  if (safeStep === 1) {
-    return (
-      <Screen dark>
-        <StatusBar style="light" />
-        <Ripple size={560} style={{ left: -90, top: 80 }} opacity={0.95} />
-        <View style={{ position: 'relative', flex: 1, gap: 16 }}>
-          <ObHead n={1} label="Welcome" dark />
-          <View style={{ flex: 1 }} />
-          <H1 dark size={34} style={{ lineHeight: 38 }}>
-            Articulate your ideas. Hold the room.
-          </H1>
-          <P dark>
-            Think of a moment when you wanted to say something and the words came
-            out differently. Let’s start there.
-          </P>
-          <View style={styles.wrapChips}>
-            {STEPS.map((s) => (
-              <View
-                key={s.key}
-                style={[
-                  styles.roomChip,
-                  {
-                    backgroundColor: s.c === Colors.navy ? '#fff' : s.c,
-                  },
-                ]}
-              >
-                <Text
-                  style={{
-                    color: s.c === Colors.navy ? Colors.navy : s.fg,
-                    fontFamily: Fonts.bold,
-                    fontSize: 13,
-                  }}
-                >
-                  {s.name.replace(' the room', '')}
-                </Text>
-              </View>
-            ))}
-          </View>
-          <Button title="Let’s go" onPress={() => next(2)} />
-          <Pressable
-            onPress={() => next(LOGIN_STEP)}
-            style={styles.loginLinkRow}
-          >
-            <Text style={styles.loginLinkText}>
-              Already have an account?{' '}
-              <Text style={styles.loginLink}>Log in</Text>
-            </Text>
-          </Pressable>
-        </View>
-      </Screen>
-    );
-  }
-
   /* 0 · Log in (returning members) */
   if (safeStep === LOGIN_STEP) {
     return (
@@ -394,11 +341,11 @@ export default function OnboardingScreen() {
     );
   }
 
-  /* 2 · Goals */
-  if (safeStep === 2) {
+  /* 1 · Goals */
+  if (safeStep === 1) {
     return (
       <Screen>
-        <ObHead n={2} label="Your goals" />
+        <ObHead n={1} label="Your goals" />
         <H1>What are your goals?</H1>
         <P style={{ marginTop: -6 }}>
           Choose the moments that matter to you. Your first choice shapes your
@@ -443,17 +390,30 @@ export default function OnboardingScreen() {
           })}
         </View>
         <View style={{ flex: 1 }} />
-        <ObNav onBack={back} onNext={() => next(3)} disabled={!goals.length} />
+        <Button
+          title="Continue"
+          onPress={() => next(2)}
+          disabled={!goals.length}
+        />
+        <Pressable
+          onPress={() => next(LOGIN_STEP)}
+          style={styles.loginLinkRow}
+        >
+          <Text style={styles.loginLinkText}>
+            Already have an account?{' '}
+            <Text style={styles.loginLink}>Log in</Text>
+          </Text>
+        </Pressable>
       </Screen>
     );
   }
 
-  /* 3 · Goal-specific */
-  if (safeStep === 3) {
+  /* 2 · Goal-specific */
+  if (safeStep === 2) {
     const cc = CATS[g.cat];
     return (
       <Screen pale>
-        <ObHead n={3} label={`Your goal · ${goals[0] || ''}`} />
+        <ObHead n={2} label={`Your goal · ${goals[0] || ''}`} />
         <H1>{g.head}</H1>
         <P style={{ marginTop: -6 }}>{g.body}</P>
         <Card style={{ borderRadius: 24, borderWidth: 0, gap: 10 }}>
@@ -502,18 +462,18 @@ export default function OnboardingScreen() {
           <Sm>Also in your plan: {goals.slice(1).join(', ')}.</Sm>
         ) : null}
         <View style={{ flex: 1 }} />
-        <ObNav onBack={back} onNext={() => next(4)} />
+        <ObNav onBack={back} onNext={() => next(3)} />
       </Screen>
     );
   }
 
-  /* 4 · Method */
-  if (safeStep === 4) {
+  /* 3 · Method */
+  if (safeStep === 3) {
     return (
       <Screen dark>
         <StatusBar style="light" />
         <Ripple size={400} style={{ right: -120, top: -40 }} opacity={0.7} />
-        <ObHead n={4} label="The method" dark />
+        <ObHead n={3} label="The method" dark />
         <H1 dark>Give every answer some R.O.O.M.</H1>
         <View style={styles.list}>
           {STEPS.map((s) => (
@@ -527,16 +487,16 @@ export default function OnboardingScreen() {
           ))}
         </View>
         <View style={{ flex: 1 }} />
-        <ObNav onBack={back} onNext={() => next(5)} nextLabel="Got it" dark />
+        <ObNav onBack={back} onNext={() => next(4)} nextLabel="Got it" dark />
       </Screen>
     );
   }
 
-  /* 5 · 56% */
-  if (safeStep === 5) {
+  /* 4 · 56% */
+  if (safeStep === 4) {
     return (
       <Screen pale>
-        <ObHead n={5} label="You’re not alone" />
+        <ObHead n={4} label="You’re not alone" />
         <H1>It’s a familiar feeling.</H1>
         <Card style={{ borderRadius: 24, borderWidth: 0, padding: 20 }}>
           <View style={styles.dotGrid}>
@@ -569,16 +529,16 @@ export default function OnboardingScreen() {
           </View>
         </Card>
         <View style={{ flex: 1 }} />
-        <ObNav onBack={back} onNext={() => next(6)} />
+        <ObNav onBack={back} onNext={() => next(5)} />
       </Screen>
     );
   }
 
-  /* 6 · 90% */
-  if (safeStep === 6) {
+  /* 5 · 90% */
+  if (safeStep === 5) {
     return (
       <Screen>
-        <ObHead n={6} label="Your first exercise" />
+        <ObHead n={5} label="Your first exercise" />
         <H1>Here’s the good news.</H1>
         <Card style={{ borderRadius: 24, padding: 22 }}>
           <StatCard
@@ -616,15 +576,15 @@ export default function OnboardingScreen() {
         <View style={{ flex: 1 }} />
         <ObNav
           onBack={back}
-          onNext={() => next(7)}
+          onNext={() => next(6)}
           nextLabel="Ready to fix this"
         />
       </Screen>
     );
   }
 
-  /* 7 · Preview feedback (Feelings-aware) */
-  if (safeStep === 7) {
+  /* 6 · Preview feedback (Feelings-aware) */
+  if (safeStep === 6) {
     const previewScores = [9, 8, 7, 9];
     const isFeelings = goals[0] === 'Saying how I feel';
     const tip = isFeelings
@@ -634,7 +594,7 @@ export default function OnboardingScreen() {
       <Screen dark>
         <StatusBar style="light" />
         <Ripple size={360} style={{ left: -100, bottom: 40 }} opacity={0.6} />
-        <ObHead n={7} label="How it works" dark />
+        <ObHead n={6} label="How it works" dark />
         <H1 dark>Speak. Hear it back. Get better.</H1>
         <P dark style={{ marginTop: -6 }}>
           Every answer you record gets instant R.O.O.M. feedback, like this:
@@ -691,16 +651,16 @@ export default function OnboardingScreen() {
           </View>
         </Text>
         <View style={{ flex: 1 }} />
-        <ObNav onBack={back} onNext={() => next(8)} dark />
+        <ObNav onBack={back} onNext={() => next(7)} dark />
       </Screen>
     );
   }
 
-  /* 8 · Schedule */
-  if (safeStep === 8) {
+  /* 7 · Schedule */
+  if (safeStep === 7) {
     return (
       <Screen>
-        <ObHead n={8} label="Practice schedule" />
+        <ObHead n={7} label="Practice schedule" />
         <H1>Make room for practice.</H1>
         <P style={{ marginTop: -6 }}>
           Choose practice days and a reminder time. Five minutes is enough to
@@ -768,7 +728,7 @@ export default function OnboardingScreen() {
               router.replace('/plan' as never);
               return;
             }
-            next(9);
+            next(8);
           }}
           disabled={!days.length}
           nextLabel={editingSchedule ? 'Save schedule' : 'Continue'}
@@ -777,12 +737,12 @@ export default function OnboardingScreen() {
     );
   }
 
-  /* 9 · Confidence */
-  if (safeStep === 9) {
+  /* 8 · Confidence */
+  if (safeStep === 8) {
     const L = 2 * Math.PI * 70;
     return (
       <Screen pale>
-        <ObHead n={9} label="Confidence" />
+        <ObHead n={8} label="Confidence" />
         <H1>Feel more confident when you speak.</H1>
         <Card
           style={{
@@ -824,6 +784,58 @@ export default function OnboardingScreen() {
             improving their speaking skills.
           </Text>
         </Card>
+        <View style={{ flex: 1 }} />
+        <ObNav onBack={back} onNext={() => next(9)} />
+      </Screen>
+    );
+  }
+
+  /* 9 · Relationships (final HTML) */
+  if (safeStep === 9) {
+    return (
+      <Screen>
+        <ObHead n={9} label="Relationships" />
+        <H1>Help someone feel heard.</H1>
+        <View style={styles.relHero}>
+          <Text style={styles.relTitle}>One more question.</Text>
+          <Text style={styles.relBody}>
+            In studies of people meeting for the first time, those who asked more
+            follow-up questions were better liked.
+          </Text>
+        </View>
+        <Card style={{ gap: 10, borderRadius: 22 }}>
+          <View
+            style={[
+              styles.bubble,
+              { alignSelf: 'flex-start', backgroundColor: '#E1E5EE' },
+            ]}
+          >
+            <Text style={styles.bubbleText}>I just got back from Lisbon.</Text>
+          </View>
+          <View
+            style={[
+              styles.bubble,
+              { alignSelf: 'flex-end', backgroundColor: Colors.blue },
+            ]}
+          >
+            <Text style={[styles.bubbleText, { color: '#fff' }]}>
+              Oh nice! What surprised you most about it?
+            </Text>
+          </View>
+          <View style={styles.followUp}>
+            <Icon name="check" color={Colors.blue} size={14} strokeWidth={3} />
+            <Text
+              style={{
+                fontSize: 12,
+                fontFamily: Fonts.bold,
+                color: Colors.blue,
+              }}
+            >
+              Follow-up question
+            </Text>
+          </View>
+        </Card>
+        <P>That’s Move the room in action: hand the conversation back.</P>
         <View style={{ flex: 1 }} />
         <ObNav onBack={back} onNext={() => next(10)} />
       </Screen>

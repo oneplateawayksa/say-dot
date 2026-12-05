@@ -165,7 +165,7 @@ export default function PrepareScreen() {
       />
       {goals[0] === 'Saying how I feel' && p.cat === 'Feelings' ? (
         <Sm style={{ textAlign: 'center' }}>
-          Name the feeling, what happened, “I felt…”, then ask for what you need.
+          Name the feeling first. Say “I felt”, not “you always”.
         </Sm>
       ) : null}
     </Screen>

@@ -90,7 +90,7 @@ export default function PlanScreen() {
         title="Edit my schedule"
         variant="out"
         onPress={() => {
-          setStep(8);
+          setStep(7);
           setEditingSchedule(true);
           router.push('/(onboarding)');
         }}

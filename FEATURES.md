@@ -6,18 +6,17 @@ Mapped to Product Spec §5 / §13. Status: **done** for this local/mock build.
 
 | # | Screen | Status |
 |---|--------|--------|
-| 1 | Welcome (dark) | done |
-| 2 | Your goals (multi-select) | done |
-| 3 | Goal page ×7 | done |
-| 4 | The method (dark) | done |
-| 5 | You’re not alone (56%) | done |
-| 6 | Here’s the good news (90%) | done |
-| 7 | How it works (no mic) | done |
-| 8 | Practice schedule + reminder permission | done |
-| 9 | Confidence (92%) | done |
-| 10 | Help someone feel heard | done |
-| 11 | Save plan + mock Apple/Google | done |
-| 12 | Membership paywall (mock) | done |
+| 1 | Your goals (multi-select) | done |
+| 2 | Goal page ×7 | done |
+| 3 | The method (dark) | done |
+| 4 | You’re not alone (56%) | done |
+| 5 | Here’s the good news (90%) | done |
+| 6 | How it works (no mic) | done |
+| 7 | Practice schedule + reminder permission | done |
+| 8 | Confidence (92%) | done |
+| 9 | Help someone feel heard | done |
+| 10 | Save plan + mock Apple/Google | done |
+| 11 | Membership paywall (mock) | done |
 
 ## App (subscribers)
 

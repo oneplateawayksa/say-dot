@@ -151,7 +151,7 @@ export default function RecordScreen() {
         );
       }
       if (baseline) {
-        setStep(8);
+        setStep(7);
         toast('Saved as your day-1 recording');
         router.replace('/(onboarding)');
         return;

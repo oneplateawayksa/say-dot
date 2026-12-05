@@ -847,119 +847,119 @@ export const PROMPTS: Prompt[] = [
     "cat": "Feelings",
     "d": 2,
     "s": 45,
-    "opener": "I felt… when…",
+    "opener": "Honestly, I felt…",
     "hint": [
       "Name the feeling",
       "What happened",
-      "Say “I felt…”, not “you always…”",
+      "Own it: “I felt”, not “you always”",
       "Ask for what you need"
     ],
-    "model": "I felt hurt when the plans changed last minute. I’d already cleared the evening and was looking forward to it. I’m not blaming you — I just want to be honest. Next time, can we check before we cancel?"
+    "model": "Honestly, I felt let down when you cancelled tonight. I’d cleared my evening, and it’s the third time this month. I’d rather tell you than go quiet. Can we pick a day this week that works for us both?"
   },
   {
     "id": "f2",
-    "q": "Are you upset with me?",
+    "q": "You’ve been quiet all evening. What’s up?",
     "cat": "Feelings",
     "d": 2,
     "s": 45,
-    "opener": "A bit, yes — I felt…",
+    "opener": "I’ve been feeling…",
     "hint": [
       "Name the feeling",
-      "What happened",
-      "Own it with “I felt”",
-      "Ask for what you need next"
+      "What’s behind it",
+      "Own it",
+      "What would help"
     ],
-    "model": "A bit, yes — I felt left out when the decision was made without me. I’d have liked a say because it affects my week. I’m saying this so we can fix it. Can we talk before the next one?"
+    "model": "I’ve been feeling a bit left out. Everyone made plans for Saturday in the group chat, and nobody asked me. I know it probably wasn’t on purpose, but it stung. Could you include me next time?"
   },
   {
     "id": "f3",
-    "q": "Why are you being so quiet?",
+    "q": "Why are you upset with me?",
     "cat": "Feelings",
-    "d": 2,
-    "s": 30,
-    "opener": "I’ve been sitting with…",
+    "d": 3,
+    "s": 45,
+    "opener": "I’m upset because…",
     "hint": [
-      "Name the feeling",
-      "What triggered it",
-      "Say it without blame",
-      "Invite them in"
+      "The feeling, plainly",
+      "The moment it happened",
+      "Own it without blame",
+      "What you’d like next time"
     ],
-    "model": "I’ve been sitting with disappointment since this morning. The comment in the meeting landed harder than I expected. I’m not looking for a fight. Can we talk about it for a minute?"
+    "model": "I’m upset because I felt brushed off earlier. When I was telling you about my interview, you were on your phone. I’m not saying you don’t care, it just felt that way. Could we put phones away when we talk properly?"
   },
   {
     "id": "f4",
-    "q": "Did I do something wrong?",
+    "q": "Is everything okay between us?",
     "cat": "Feelings",
-    "d": 2,
-    "s": 45,
-    "opener": "Not wrong — I felt…",
+    "d": 3,
+    "s": 60,
+    "opener": "Mostly, yes, and there’s one thing…",
     "hint": [
-      "Reassure, then name the feeling",
-      "Describe what happened",
-      "Use “I felt”",
-      "Ask for a small change"
+      "Where you stand",
+      "The one thing",
+      "Own your part too",
+      "A step forward"
     ],
-    "model": "Not wrong — I felt brushed off when my idea was skipped. I’d prepared for it and wanted a fair look. I’m sharing this so it doesn’t sit between us. Next time, could I get two minutes?"
+    "model": "Mostly, yes, and there’s one thing I want to be honest about. Lately I’ve felt like I’m the one always making plans. I might not have said it before, and that’s on me. Could you take the lead on the next one?"
   },
   {
     "id": "f5",
-    "q": "You seem distant lately.",
+    "q": "How did that comment make you feel?",
     "cat": "Feelings",
     "d": 3,
     "s": 45,
-    "opener": "You’re right — I’ve felt…",
+    "opener": "Honestly, it hurt, because…",
     "hint": [
       "Name the feeling",
-      "What built up",
-      "Own your part",
-      "Ask for connection"
+      "Why it landed that way",
+      "Own it",
+      "What you need"
     ],
-    "model": "You’re right — I’ve felt overwhelmed and pulled back. Work has been heavy and I stopped checking in. That’s on me. Can we carve out twenty minutes this week?"
+    "model": "Honestly, it hurt, because it was in front of everyone. A joke about my job felt like a dig at something I’m proud of. I know you didn’t mean it that way. I’d just like you to say it to me privately next time."
   },
   {
     "id": "f6",
-    "q": "How did that make you feel?",
+    "q": "Tell your partner you need more support right now.",
     "cat": "Feelings",
-    "d": 2,
-    "s": 30,
-    "opener": "Honestly, I felt…",
+    "d": 3,
+    "s": 60,
+    "opener": "I need to tell you something…",
     "hint": [
-      "Name one clear feeling",
-      "Link it to what happened",
-      "Keep blame out",
-      "Say what would help"
+      "The feeling and the need",
+      "Why now",
+      "Own it: ask, don’t accuse",
+      "A specific request"
     ],
-    "model": "Honestly, I felt embarrassed in front of the group. The joke landed on something I care about. I’m fine now, and I’d rather we leave that topic alone. Deal?"
+    "model": "I need to tell you something: I’m feeling stretched thin. Work’s been heavy and I’m doing most of the evenings with the kids. I’m not blaming you, I just haven’t said it. Could you take bedtime on weeknights for a while?"
   },
   {
     "id": "f7",
-    "q": "Why didn’t you say something sooner?",
+    "q": "Tell a parent how something from the past affected you.",
     "cat": "Feelings",
-    "d": 3,
-    "s": 45,
-    "opener": "I held back because I felt…",
+    "d": 4,
+    "s": 60,
+    "opener": "There’s something I’ve wanted to say…",
     "hint": [
-      "Name the feeling that stopped you",
-      "What you were protecting",
-      "Own the delay",
-      "Ask to reset"
+      "The feeling",
+      "What happened",
+      "Own it gently",
+      "What you hope for now"
     ],
-    "model": "I held back because I felt anxious about making it worse. I was trying to keep the peace, and that left it unsaid. I own the delay. Can we reset and talk properly now?"
+    "model": "There’s something I’ve wanted to say for a while. When you missed my graduation, I felt like it didn’t matter to you. I’ve carried that, and I’d rather be honest than let it sit between us. Can we talk about it properly this weekend?"
   },
   {
     "id": "f8",
-    "q": "Do you still want to do this?",
+    "q": "Thank someone for being there for you.",
     "cat": "Feelings",
-    "d": 3,
-    "s": 45,
-    "opener": "Yes — and I need to say how I feel.",
+    "d": 1,
+    "s": 30,
+    "opener": "I wanted to say thank you…",
     "hint": [
-      "Lead with the feeling",
-      "What has been hard",
-      "What still matters",
-      "Ask for one change"
+      "The feeling: gratitude",
+      "What they did",
+      "Own it: say it fully",
+      "What it meant"
     ],
-    "model": "Yes — and I need to say how I feel. I’ve felt stretched and a bit resentful about the late nights. I still want this. Can we agree a cut-off time so I don’t burn out?"
+    "model": "I wanted to say thank you for last month. You checked in on me every day when things were hard. I don’t say it enough, and I mean it. It honestly got me through."
   }
 ] as Prompt[];
 
