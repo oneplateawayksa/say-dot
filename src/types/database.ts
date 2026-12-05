@@ -257,6 +257,10 @@ export type Database = {
     };
     Views: Record<string, never>;
     Functions: {
+      delete_own_account: {
+        Args: Record<string, never>;
+        Returns: undefined;
+      };
       has_active_membership: {
         Args: { uid?: string };
         Returns: boolean;
