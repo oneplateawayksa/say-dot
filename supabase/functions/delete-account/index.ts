@@ -22,16 +22,26 @@ async function listAllPaths(
 ): Promise<string[]> {
   const paths: string[] = [];
   const queue: string[] = [prefix];
+  const seen = new Set<string>();
 
   while (queue.length > 0) {
     const folder = queue.pop()!;
+    if (seen.has(folder)) continue;
+    seen.add(folder);
+
     const { data, error } = await admin.storage.from(bucket).list(folder, {
       limit: 1000,
     });
-    if (error) throw new Error(error.message);
+    if (error) {
+      // Missing bucket / empty prefix — nothing to delete.
+      if (/not.?found|NoSuchBucket|404/i.test(error.message)) return paths;
+      throw new Error(`${bucket}: ${error.message}`);
+    }
     if (!data?.length) continue;
 
     for (const entry of data) {
+      // Storage may return this sentinel for empty folders.
+      if (!entry.name || entry.name === '.emptyFolderPlaceholder') continue;
       const path = folder ? `${folder}/${entry.name}` : entry.name;
       // Folders have id === null in Storage list responses.
       if (entry.id === null) {

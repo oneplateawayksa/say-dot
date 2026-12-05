@@ -600,17 +600,46 @@ export const supabaseAuth: AuthService = {
       // Best-effort; account deletion continues even if push cleanup fails.
     }
 
-    const { data, error } = await supabase.functions.invoke('delete-account', {
-      body: {},
-    });
-    const payload = data as { ok?: boolean; error?: string } | null;
-    const { message } = await readFunctionsError(error, data);
-    if (payload?.error || error) {
-      throw new AppError(
-        payload?.error || message || 'Could not delete account',
-        'delete_account_failed',
-        error
-      );
+    // Prefer DB RPC (works without a deployed Edge Function). Fall back to
+    // delete-account if the migration has not been applied yet.
+    const { error: rpcError } = await supabase.rpc('delete_own_account');
+    if (rpcError) {
+      const missingRpc =
+        rpcError.code === 'PGRST202' ||
+        /could not find the function|schema cache|does not exist/i.test(
+          rpcError.message || ''
+        );
+
+      if (!missingRpc) {
+        throw fromSupabaseError(rpcError, 'Could not delete account');
+      }
+
+      const { data, error } = await supabase.functions.invoke('delete-account', {
+        body: {},
+      });
+      const payload = data as { ok?: boolean; error?: string; message?: string } | null;
+      const { message, status } = await readFunctionsError(error, data);
+      if (payload?.error || payload?.message || error) {
+        const detail =
+          payload?.error ||
+          payload?.message ||
+          message ||
+          'Could not delete account';
+        if (isMissingEdgeFunctionError(detail, status)) {
+          throw new AppError(
+            'Account deletion is temporarily unavailable. Please try again later.',
+            'delete_account_unavailable',
+            error
+          );
+        }
+        throw new AppError(
+          /non-2xx|Edge Function returned/i.test(detail)
+            ? 'Could not delete account. Please try again.'
+            : detail,
+          'delete_account_failed',
+          error
+        );
+      }
     }
 
     await clearNativeGoogleSession();

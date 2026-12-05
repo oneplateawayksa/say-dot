@@ -386,10 +386,6 @@ export default function OnboardingScreen() {
           }}
           style={styles.loginLinkRow}
         >
-          <Text style={styles.loginLinkText}>
-            New here?{' '}
-            <Text style={styles.loginLink}>Create an account</Text>
-          </Text>
         </Pressable>
         {!onboardingComplete ? (
           <Button title="Back" variant="ghost" onPress={back} />
@@ -544,14 +540,24 @@ export default function OnboardingScreen() {
         <H1>It’s a familiar feeling.</H1>
         <Card style={{ borderRadius: 24, borderWidth: 0, padding: 20 }}>
           <View style={styles.dotGrid}>
-            {Array.from({ length: 100 }, (_, i) => (
-              <View
-                key={i}
-                style={[
-                  styles.dot,
-                  { backgroundColor: i < 56 ? Colors.blue : Colors.line },
-                ]}
-              />
+            {Array.from({ length: 10 }, (_, row) => (
+              <View key={row} style={styles.dotRow}>
+                {Array.from({ length: 10 }, (_, col) => {
+                  const i = row * 10 + col;
+                  return (
+                    <View
+                      key={i}
+                      style={[
+                        styles.dot,
+                        {
+                          backgroundColor:
+                            i < 56 ? Colors.blue : Colors.line,
+                        },
+                      ]}
+                    />
+                  );
+                })}
+              </View>
             ))}
           </View>
           <View style={{ marginTop: 16 }}>
@@ -1072,14 +1078,17 @@ const styles = StyleSheet.create({
     fontFamily: Fonts.regular,
   },
   dotGrid: {
+    width: '100%',
+    gap: 6,
+  },
+  dotRow: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
     gap: 6,
   },
   dot: {
-    width: '8.2%',
+    flex: 1,
     aspectRatio: 1,
-    borderRadius: 99,
+    borderRadius: 999,
   },
   statNum: {
     fontSize: 64,
