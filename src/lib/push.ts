@@ -1,4 +1,3 @@
-import Constants from 'expo-constants';
 import * as Device from 'expo-device';
 import * as Notifications from 'expo-notifications';
 import { Platform } from 'react-native';
@@ -15,14 +14,6 @@ Notifications.setNotificationHandler({
     shouldSetBadge: false,
   }),
 });
-
-function easProjectId(): string | undefined {
-  return (
-    Constants.easConfig?.projectId ??
-    (Constants.expoConfig?.extra as { eas?: { projectId?: string } } | undefined)?.eas
-      ?.projectId
-  );
-}
 
 async function ensureAndroidChannel() {
   if (Platform.OS !== 'android') return;
@@ -42,12 +33,22 @@ function pushPlatform(): 'ios' | 'android' | 'web' | 'unknown' {
   return 'unknown';
 }
 
-/** Request permission and return an Expo push token (FCM-backed on Android). */
+function tokenFromDevicePush(result: Notifications.DevicePushToken): string | null {
+  const data = result.data;
+  if (typeof data === 'string' && data.length > 0) return data;
+  return null;
+}
+
+/**
+ * Request permission and return the native device push token
+ * (FCM on Android, APNs on iOS). Requires a development or production
+ * build with google-services.json — not Expo Go.
+ */
 export async function registerForPushNotificationsAsync(): Promise<string | null> {
   if (Platform.OS === 'web') return null;
 
-  // Physical device or emulator with Google Play — Expo Go can get a token but
-  // production FCM needs a native build with google-services.json.
+  // Physical device or emulator with Google Play — native FCM needs a build
+  // that embeds google-services.json (Expo Go cannot provide app FCM tokens).
   if (!Device.isDevice && Platform.OS === 'ios') {
     return null;
   }
@@ -62,26 +63,16 @@ export async function registerForPushNotificationsAsync(): Promise<string | null
   }
   if (finalStatus !== 'granted') return null;
 
-  const projectId = easProjectId();
-  if (!projectId) {
-    console.warn('[push] Missing EAS projectId; cannot register Expo push token');
-    return null;
-  }
-
   try {
-    const token = (
-      await Notifications.getExpoPushTokenAsync({
-        projectId,
-      })
-    ).data;
-    return token;
+    const deviceToken = await Notifications.getDevicePushTokenAsync();
+    return tokenFromDevicePush(deviceToken);
   } catch (err) {
-    console.warn('[push] getExpoPushTokenAsync failed', err);
+    console.warn('[push] getDevicePushTokenAsync failed', err);
     return null;
   }
 }
 
-/** Persist the device's Expo push token for the signed-in user. */
+/** Persist the device's native push token for the signed-in user. */
 export async function syncPushTokenToSupabase(token: string): Promise<void> {
   const supabase = tryGetSupabase();
   if (!supabase) return;
@@ -90,6 +81,13 @@ export async function syncPushTokenToSupabase(token: string): Promise<void> {
     data: { user },
   } = await supabase.auth.getUser();
   if (!user) return;
+
+  // Drop legacy Expo push tokens for this user once we have a native token.
+  await supabase
+    .from('push_tokens')
+    .delete()
+    .eq('user_id', user.id)
+    .like('token', 'ExponentPushToken[%');
 
   const { error } = await supabase.from('push_tokens').upsert(
     {
@@ -119,9 +117,7 @@ export async function removePushTokenFromSupabase(): Promise<void> {
   if (!supabase) return;
 
   try {
-    const projectId = easProjectId();
-    if (!projectId) return;
-    const token = (await Notifications.getExpoPushTokenAsync({ projectId })).data;
+    const token = tokenFromDevicePush(await Notifications.getDevicePushTokenAsync());
     if (!token) return;
     await supabase.from('push_tokens').delete().eq('token', token);
   } catch {

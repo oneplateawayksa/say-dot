@@ -1,11 +1,19 @@
 /**
- * Cron / manual trigger: send Expo push notifications (FCM on Android) for
- * users whose local reminder_time matches now in their profile timezone.
+ * Cron / manual trigger: send FCM (Android) / native device push for users
+ * whose local reminder_time matches now in their profile timezone.
  *
  * Invoke with Authorization: Bearer <SUPABASE_SERVICE_ROLE_KEY>
  * Optional JSON body: { "time": "08:30", "day": "Mon" } to override.
+ *
+ * Requires secret: FIREBASE_SERVICE_ACCOUNT_JSON
  */
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.1';
+
+import {
+  isExpoPushToken,
+  loadServiceAccount,
+  sendFcmMessage,
+} from '../_shared/fcm.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -126,41 +134,58 @@ Deno.serve(async (req) => {
 
     const { data: tokens, error: tokensError } = await admin
       .from('push_tokens')
-      .select('token, user_id')
+      .select('token, user_id, platform')
       .in('user_id', dueUserIds);
 
     if (tokensError) return json({ error: tokensError.message }, 500);
 
-    const messages = (tokens || []).map((t) => ({
-      to: t.token,
-      sound: 'default',
-      title: 'Say It Well',
-      body: 'Time for a quick speaking practice.',
-      data: { type: 'practice_reminder' },
-      channelId: 'practice-reminders',
-    }));
+    const nativeTokens = (tokens || []).filter(
+      (t) => t.token && !isExpoPushToken(t.token)
+    );
+    const skippedExpo = (tokens || []).length - nativeTokens.length;
 
-    if (messages.length === 0) {
-      return json({ ok: true, sent: 0, matched: dueUserIds.length });
+    if (nativeTokens.length === 0) {
+      return json({
+        ok: true,
+        sent: 0,
+        matched: dueUserIds.length,
+        skippedExpo,
+        note: skippedExpo
+          ? 'Only legacy Expo push tokens found; re-open the app on a native build to register FCM/APNs tokens.'
+          : 'No device tokens registered.',
+      });
     }
 
-    const pushRes = await fetch('https://exp.host/--/api/v2/push/send', {
-      method: 'POST',
-      headers: {
-        Accept: 'application/json',
-        'Accept-Encoding': 'gzip, deflate',
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify(messages),
-    });
+    const account = loadServiceAccount();
+    const results: unknown[] = [];
+    let sent = 0;
 
-    const pushBody = await pushRes.json().catch(() => null);
+    for (const row of nativeTokens) {
+      // Android stores FCM registration tokens. iOS stores APNs device tokens;
+      // FCM can still deliver to iOS when the Firebase app has an APNs key and
+      // the client registered through FCM — otherwise Android is the primary path.
+      const result = await sendFcmMessage(account, row.token, {
+        title: 'Say It Well',
+        body: 'Time for a quick speaking practice.',
+        channelId: 'practice-reminders',
+        data: { type: 'practice_reminder' },
+      });
+      results.push({
+        user_id: row.user_id,
+        platform: row.platform,
+        ok: result.ok,
+        status: result.status,
+        body: result.body,
+      });
+      if (result.ok) sent += 1;
+    }
 
     return json({
-      ok: pushRes.ok,
-      sent: messages.length,
+      ok: true,
+      sent,
       matched: dueUserIds.length,
-      expo: pushBody,
+      skippedExpo,
+      fcm: results,
     });
   } catch (err) {
     return json(

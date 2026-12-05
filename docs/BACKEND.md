@@ -111,37 +111,59 @@ Paths the app actually opens:
 
 These links are registered as Android intent filters and iOS URL schemes for the scheme of that build. They open the app when it is in the foreground, backgrounded, or not running. Expo Go still uses `exp://` and cannot register `saydot` / `saydotdev`.
 
-### Apple (optional)
+### Apple
 
-Enable the Apple provider in each Supabase project with that environment’s Services ID / key. The app uses the browser OAuth flow (`signInWithOAuth`) and the same `auth/callback` redirect.
+On **iOS**, the app uses **native** Sign in with Apple (`expo-apple-authentication` → Supabase `signInWithIdToken`). On **Android** (and when native Apple is unavailable), it falls back to the browser OAuth flow (`signInWithOAuth`) and `saydot://auth/callback`.
+
+In Supabase → **Authentication → Providers → Apple**:
+
+1. Enable Sign in with Apple.
+2. **Client IDs** (comma-separated), Services ID **first** if you use OAuth:
+   - Services ID (web/OAuth), e.g. `com.sayitwell.app.web`
+   - Native App ID / bundle ID: `com.sayitwell.app`
+   - Expo Go (optional, for testing): `host.exp.Exponent`
+   - Example: `com.sayitwell.app.web,com.sayitwell.app,host.exp.Exponent`
+3. **Secret Key (for OAuth)** — required for Android/web OAuth only. Generate a JWT from your Apple `.p8` signing key (valid ≤ 6 months):
+
+```bash
+npm run apple:generate-secret -- --team-id YOUR_TEAM_ID --services-id com.sayitwell.app.web --key-path "../AuthKey_XXXXXXXXXX.p8"
+```
+
+Paste the printed JWT into the Secret Key field. Rotate before expiry (calendar reminder every ~5–6 months). Native iOS `signInWithIdToken` does not use this secret, but still needs the bundle ID listed under Client IDs.
+
+Apple Developer prerequisites: App ID with Sign in with Apple, Services ID with Website URLs `wfomwyssaloclmlqdeee.supabase.co` and redirect `https://wfomwyssaloclmlqdeee.supabase.co/auth/v1/callback`, and a Sign in with Apple key (`.p8`).
 
 ## 3. Firebase Cloud Messaging (Android push)
 
-The Firebase project **sayitwell** (same Google Cloud project as Google Sign-In) backs Android remote push via Expo’s FCM V1 integration.
+The Firebase project **sayitwell** (same Google Cloud project as Google Sign-In) backs Android remote push with **native FCM device tokens** (not Expo push tokens). Notifications are sent directly through FCM HTTP v1 from the `send-practice-reminders` Edge Function.
+
+Native FCM tokens require a **development or production build** with `google-services.json` embedded. Expo Go cannot register your app’s FCM tokens; tray entries will also show as “Expo Go” while you test there.
 
 ### One-time console setup
 
 1. Firebase Console → Project settings → **General** → Android app `com.sayitwell.app` → download `google-services.json` into the repo root (already wired in `app.json`).
 2. Project settings → **Cloud Messaging** → enable **Firebase Cloud Messaging API (V1)**.
 3. Project settings → **Service accounts** → Generate new private key → save as `sayitwell-firebase-adminsdk.json` (gitignored).
-4. Upload that key to EAS:
+4. Store that key on the matching Supabase project (used by the Edge Function):
 
 ```bash
-npm run fcm:upload-credentials
+npm run fcm:set-secret
 ```
 
-Or Expo dashboard → Project → Credentials → Android → FCM V1 service account key.
+5. Rebuild the Android binary so `google-services.json` is embedded (`eas build -p android` or `npx expo run:android`).
 
-5. Rebuild the Android binary so `google-services.json` is embedded (`eas build -p android`).
+Optional: `npm run fcm:upload-credentials` still uploads the same key to EAS if you ever need Expo’s push relay again. It is **not** required for the native FCM path.
 
 ### App behaviour
 
-- On sign-in / reminder setup, the app requests notification permission, obtains an **Expo push token** (FCM under the hood on Android), and upserts it into `public.push_tokens`.
-- Local weekly reminders still schedule on-device as an offline fallback.
-- Edge Function `send-practice-reminders` sends remote pushes through the Expo Push API for users whose local `reminder_time` matches now (using `profiles.timezone`).
+- On sign-in / reminder setup, the app requests notification permission, obtains a **native device push token** via `getDevicePushTokenAsync` (FCM on Android), and upserts it into `public.push_tokens`. Legacy `ExponentPushToken[...]` rows for that user are removed.
+- Local weekly reminders still schedule on-device as an offline fallback (they appear under the app name in a native build, under Expo Go only when running inside Expo Go).
+- Edge Function `send-practice-reminders` sends remote pushes through **FCM HTTP v1** for users whose local `reminder_time` matches now (using `profiles.timezone`).
 
 ```bash
 npx supabase db push
+npx supabase secrets set --env-file <(node -e "process.stdout.write('FIREBASE_SERVICE_ACCOUNT_JSON='+JSON.stringify(require('./sayitwell-firebase-adminsdk.json')))")
+# or: npm run fcm:set-secret
 npx supabase functions deploy send-practice-reminders --no-verify-jwt
 # Invoke with the service role key, e.g. from a cron every minute:
 curl -X POST "$SUPABASE_URL/functions/v1/send-practice-reminders" \

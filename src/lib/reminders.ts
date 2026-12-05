@@ -15,8 +15,8 @@ const DAY_MAP: Record<DayName, number> = {
 };
 
 /**
- * Request permission, register the Expo/FCM push token, and schedule local
- * weekly reminders as a reliable offline fallback.
+ * Request permission, register the native FCM/APNs device token, and schedule
+ * local weekly reminders as a reliable offline fallback.
  */
 export async function setupPracticeReminders(
   days: DayName[],
@@ -31,7 +31,7 @@ export async function setupPracticeReminders(
   }
   if (final !== 'granted') return false;
 
-  // Register remote push (FCM via Expo) when a signed-in user is available.
+  // Register remote push (native FCM on Android) when a signed-in user is available.
   try {
     await registerAndSyncPushToken();
   } catch (err) {

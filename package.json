@@ -60,7 +60,9 @@
     "verify:env": "node scripts/verify-env-config.js",
     "supabase:push": "npx supabase db push",
     "supabase:functions": "npx supabase functions deploy create-checkout-session && npx supabase functions deploy create-portal-session && npx supabase functions deploy stripe-return --no-verify-jwt && npx supabase functions deploy stripe-webhook --no-verify-jwt && npx supabase functions deploy transcribe-audio && npx supabase functions deploy send-practice-reminders --no-verify-jwt && npx supabase functions deploy delete-account && npx supabase functions deploy signup-email",
-    "fcm:upload-credentials": "node scripts/upload-fcm-credentials.js"
+    "fcm:upload-credentials": "node scripts/upload-fcm-credentials.js",
+    "fcm:set-secret": "node scripts/set-fcm-secret.js",
+    "apple:generate-secret": "node scripts/generate-apple-secret.js"
   },
   "private": true
 }
